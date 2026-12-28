@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+
+# Build & coverage outputs
+dist/
+coverage/
+src-tauri/target/
+
+# Local environment & secrets
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# Temporary archives & OS clutter
+*.zip
+.DS_Store
+Thumbs.db
