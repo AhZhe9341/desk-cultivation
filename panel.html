@@ -7,6 +7,49 @@
     <style>
       :root {
         color-scheme: light dark;
+        --dc-scrollbar-thumb: rgba(158, 164, 176, 0.36);
+        --dc-scrollbar-hover: rgba(158, 164, 176, 0.56);
+        --dc-focus-ring: #64c2a6;
+        --dc-btn-hover-filter: brightness(1.1);
+      }
+      @media (prefers-color-scheme: light) {
+        :root {
+          --dc-scrollbar-thumb: rgba(102, 96, 85, 0.3);
+          --dc-scrollbar-hover: rgba(102, 96, 85, 0.5);
+          --dc-focus-ring: #287c66;
+          --dc-btn-hover-filter: brightness(0.95);
+        }
+      }
+      *::-webkit-scrollbar {
+        width: 5px;
+        height: 5px;
+      }
+      *::-webkit-scrollbar-thumb {
+        background: var(--dc-scrollbar-thumb);
+        border-radius: 999px;
+      }
+      *::-webkit-scrollbar-thumb:hover {
+        background: var(--dc-scrollbar-hover);
+      }
+      *::-webkit-scrollbar-track {
+        background: transparent;
+      }
+      .dc-btn,
+      .dc-tab {
+        transition: filter 120ms ease, transform 80ms ease, opacity 120ms ease;
+      }
+      .dc-btn:hover:not(:disabled),
+      .dc-tab:hover:not(:disabled) {
+        filter: var(--dc-btn-hover-filter);
+      }
+      .dc-btn:active:not(:disabled) {
+        transform: translateY(0.5px);
+      }
+      button:focus-visible,
+      select:focus-visible,
+      input:focus-visible {
+        outline: 1.5px solid var(--dc-focus-ring);
+        outline-offset: 1px;
       }
       html,
       body,

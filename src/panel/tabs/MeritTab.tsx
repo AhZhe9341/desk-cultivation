@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { GameState } from "../../core/types";
 import type { MeritExportMethod } from "../../share";
 import {
@@ -14,9 +14,13 @@ export interface MeritTabProps {
   readonly theme: PanelTheme;
 }
 
+const NOTICE_AUTO_CLEAR_MS = 3500;
+
 export function MeritTab(props: MeritTabProps) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [zoomOpen, setZoomOpen] = useState(false);
+  const closePreviewRef = useRef<HTMLButtonElement | null>(null);
 
   const model = useMemo(
     () => buildMeritCardModel(buildMeritCardInputFromState(props.game)),
@@ -27,6 +31,25 @@ export function MeritTab(props: MeritTabProps) {
     const rendered = renderMeritCardPreviewUrl(model);
     return rendered.ok ? rendered.value : null;
   }, [model]);
+
+  useEffect(() => {
+    if (notice === null) return;
+    const timer = globalThis.setTimeout(() => setNotice(null), NOTICE_AUTO_CLEAR_MS);
+    return () => globalThis.clearTimeout(timer);
+  }, [notice]);
+
+  useEffect(() => {
+    if (!zoomOpen) return;
+    closePreviewRef.current?.focus();
+    const onKeyCapture = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        setZoomOpen(false);
+      }
+    };
+    globalThis.addEventListener("keydown", onKeyCapture, true);
+    return () => globalThis.removeEventListener("keydown", onKeyCapture, true);
+  }, [zoomOpen]);
 
   const handleExport = async (preferredMethod: MeritExportMethod) => {
     if (busy) return;
@@ -49,7 +72,7 @@ export function MeritTab(props: MeritTabProps) {
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+    <div style={{ position: "relative", display: "flex", flexDirection: "column", gap: "8px" }}>
       <div style={{ display: "flex", gap: "8px", alignItems: "stretch" }}>
         <div
           style={{
@@ -74,6 +97,7 @@ export function MeritTab(props: MeritTabProps) {
                 style={{
                   fontSize: "12.5px",
                   fontWeight: 600,
+                  fontVariantNumeric: "tabular-nums",
                   marginTop: "2px",
                   whiteSpace: "nowrap",
                   overflow: "hidden",
@@ -87,14 +111,22 @@ export function MeritTab(props: MeritTabProps) {
         </div>
 
         {previewUrl !== null ? (
-          <div
+          <button
+            type="button"
+            className="dc-btn"
+            title="点击放大预览战报"
+            aria-label="放大预览今日修仙战报"
+            onClick={() => setZoomOpen(true)}
             style={{
+              position: "relative",
               width: "92px",
               flexShrink: 0,
+              padding: 0,
               borderRadius: "6px",
               overflow: "hidden",
               border: `1px solid ${props.theme.border}`,
               background: "#f4efe6",
+              cursor: "zoom-in",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
@@ -105,13 +137,29 @@ export function MeritTab(props: MeritTabProps) {
               alt="今日修仙战报预览"
               style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
             />
-          </div>
+            <span
+              style={{
+                position: "absolute",
+                right: "3px",
+                bottom: "3px",
+                padding: "0 4px",
+                borderRadius: "3px",
+                background: "rgba(22, 25, 30, 0.72)",
+                color: "#f4efe6",
+                fontSize: "9px",
+                lineHeight: "14px",
+              }}
+            >
+              预览
+            </span>
+          </button>
         ) : null}
       </div>
 
       <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
         <button
           type="button"
+          className="dc-btn"
           disabled={busy}
           onClick={() => void handleExport("clipboard")}
           style={{
@@ -130,6 +178,7 @@ export function MeritTab(props: MeritTabProps) {
         </button>
         <button
           type="button"
+          className="dc-btn"
           disabled={busy}
           onClick={() => void handleExport("download")}
           style={{
@@ -147,6 +196,8 @@ export function MeritTab(props: MeritTabProps) {
       </div>
 
       <div
+        role="status"
+        aria-live="polite"
         style={{
           fontSize: "10.5px",
           color: notice !== null ? props.theme.accent : props.theme.textMuted,
@@ -157,6 +208,92 @@ export function MeritTab(props: MeritTabProps) {
       >
         {notice ?? `${model.dateLabel} · ${model.headline}`}
       </div>
+
+      {zoomOpen && previewUrl !== null ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="战报高清预览"
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 20,
+            background: "rgba(14, 16, 20, 0.86)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: "12px",
+            padding: "12px",
+            boxSizing: "border-box",
+          }}
+        >
+          <img
+            src={previewUrl}
+            alt="今日修仙战报放大图"
+            style={{
+              maxHeight: "228px",
+              maxWidth: "180px",
+              borderRadius: "6px",
+              border: "1px solid rgba(255, 255, 255, 0.22)",
+              display: "block",
+            }}
+          />
+          <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+            <button
+              type="button"
+              className="dc-btn"
+              disabled={busy}
+              onClick={() => void handleExport("clipboard")}
+              style={{
+                border: "none",
+                borderRadius: "5px",
+                background: props.theme.accent,
+                color: "#ffffff",
+                fontSize: "11px",
+                fontWeight: 600,
+                padding: "5px 10px",
+                cursor: busy ? "wait" : "pointer",
+              }}
+            >
+              复制图片
+            </button>
+            <button
+              type="button"
+              className="dc-btn"
+              disabled={busy}
+              onClick={() => void handleExport("download")}
+              style={{
+                border: "1px solid rgba(255, 255, 255, 0.25)",
+                borderRadius: "5px",
+                background: "rgba(34, 38, 45, 0.92)",
+                color: "#ece9e1",
+                fontSize: "11px",
+                padding: "5px 10px",
+                cursor: busy ? "wait" : "pointer",
+              }}
+            >
+              另存 PNG
+            </button>
+            <button
+              ref={closePreviewRef}
+              type="button"
+              className="dc-btn"
+              onClick={() => setZoomOpen(false)}
+              style={{
+                border: "1px solid rgba(255, 255, 255, 0.2)",
+                borderRadius: "5px",
+                background: "transparent",
+                color: "#cfd4dc",
+                fontSize: "11px",
+                padding: "4px 10px",
+                cursor: "pointer",
+              }}
+            >
+              关闭 (Esc)
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

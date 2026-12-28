@@ -3,6 +3,7 @@ import { ARTIFACT_IDS, createInitialState, getCurrentStage } from "../../src/cor
 import {
   buildNatalViewModel,
   clampProgressPct,
+  formatRecordedShortcut,
   formatSubstat,
   presentListenerStatus,
   validateBossShortcutInput,
@@ -125,5 +126,64 @@ describe("cave-panel pure view-model", () => {
     expect(perm.showPermissionBanner).toBe(true);
     expect(perm.tone).toBe("warn");
     expect(perm.detail).toBe("请开启输入监控");
+  });
+
+  it("formats recorded shortcut key events and ignores incomplete or navigation keys", () => {
+    expect(
+      formatRecordedShortcut({
+        key: "h",
+        ctrlKey: true,
+        metaKey: false,
+        altKey: true,
+        shiftKey: false,
+      }),
+    ).toBe("CommandOrControl+Alt+H");
+    expect(
+      formatRecordedShortcut({
+        key: "F9",
+        ctrlKey: false,
+        metaKey: true,
+        altKey: false,
+        shiftKey: true,
+      }),
+    ).toBe("CommandOrControl+Shift+F9");
+    expect(
+      formatRecordedShortcut({
+        key: " ",
+        ctrlKey: true,
+        metaKey: false,
+        altKey: false,
+        shiftKey: false,
+      }),
+    ).toBe("CommandOrControl+Space");
+
+    // Incomplete or control navigation keys return null
+    expect(
+      formatRecordedShortcut({
+        key: "Control",
+        ctrlKey: true,
+        metaKey: false,
+        altKey: false,
+        shiftKey: false,
+      }),
+    ).toBeNull();
+    expect(
+      formatRecordedShortcut({
+        key: "h",
+        ctrlKey: false,
+        metaKey: false,
+        altKey: false,
+        shiftKey: false,
+      }),
+    ).toBeNull();
+    expect(
+      formatRecordedShortcut({
+        key: "Escape",
+        ctrlKey: true,
+        metaKey: false,
+        altKey: false,
+        shiftKey: false,
+      }),
+    ).toBeNull();
   });
 });
