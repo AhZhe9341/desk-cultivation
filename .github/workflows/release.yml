@@ -44,8 +44,21 @@ jobs:
           node-version-file: .node-version
           cache: npm
 
+      - name: Resolve Rust toolchain from rust-toolchain.toml
+        id: rust-channel
+        shell: pwsh
+        run: |
+          $channel = "stable"
+          if (Test-Path "rust-toolchain.toml") {
+            $match = Select-String -Path "rust-toolchain.toml" -Pattern '^\s*channel\s*=\s*["'']([^"'']+)["'']' | Select-Object -First 1
+            if ($match) { $channel = $match.Matches[0].Groups[1].Value }
+          }
+          "channel=$channel" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Resolved Rust toolchain channel: $channel"
+
       - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: ${{ steps.rust-channel.outputs.channel }}
           components: rustfmt, clippy
 
       - uses: Swatinem/rust-cache@v2
@@ -57,9 +70,14 @@ jobs:
       - name: Verify zero input-injection or key-identity symbols
         shell: pwsh
         run: |
-          $hits = Select-String -Path src-tauri/src/*.rs, src-tauri/src/**/*.rs, src-tauri/Cargo.toml `
-            -Pattern "SendInput|SetWindowsHookEx|enigo|rdev|VKey|MakeCode|Win32_UI_Input_KeyboardAndMouse"
-          if ($hits) {
+          $rsFiles = Get-ChildItem -Path src-tauri/src -Recurse -Filter *.rs | Select-Object -ExpandProperty FullName
+          $hits = @()
+          if ($rsFiles) {
+            $hits += Select-String -Path $rsFiles -Pattern "SendInput|SetWindowsHookEx|enigo|rdev|VKey|MakeCode"
+          }
+          $hits += Select-String -Path src-tauri/Cargo.toml -Pattern "enigo|rdev|Win32_UI_Input_KeyboardAndMouse" |
+            Where-Object { $_.Line.TrimStart() -notmatch '^#' }
+          if ($hits.Count -gt 0) {
             $hits | ForEach-Object { Write-Error "$($_.Path):$($_.LineNumber): $($_.Line)" }
             exit 1
           }
