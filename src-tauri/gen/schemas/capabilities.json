@@ -1,0 +1,33 @@
+{
+  "cave-panel-capability": {
+    "identifier": "cave-panel-capability",
+    "description": "Minimum permissions for the on-demand cave-panel window.",
+    "local": true,
+    "windows": ["cave-panel"],
+    "permissions": [
+      "core:window:default",
+      "core:window:allow-start-dragging",
+      "core:window:allow-show",
+      "core:window:allow-hide",
+      "core:event:default",
+      "core:event:allow-emit-to",
+      "autostart:allow-enable",
+      "autostart:allow-disable",
+      "autostart:allow-is-enabled"
+    ]
+  },
+  "float-hud-capability": {
+    "identifier": "float-hud-capability",
+    "description": "Minimum permissions for the compact transparent float-hud window.",
+    "local": true,
+    "windows": ["float-hud"],
+    "permissions": [
+      "core:window:default",
+      "core:window:allow-start-dragging",
+      "core:window:allow-set-ignore-cursor-events",
+      "core:event:default",
+      "core:event:allow-emit-to",
+      "store:default"
+    ]
+  }
+}
