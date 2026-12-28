@@ -82,6 +82,22 @@ jobs:
             exit 1
           }
 
+      - name: Verify release tag matches manifest versions
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $tagVer = $env:GITHUB_REF_NAME.TrimStart('v')
+          $pkgVer = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $tauriVer = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $cargoText = Get-Content src-tauri/Cargo.toml -Raw
+          $cargoMatch = [regex]::Match($cargoText, '(?ms)\[package\].*?^version\s*=\s*"([^"]+)"')
+          $cargoVer = if ($cargoMatch.Success) { $cargoMatch.Groups[1].Value } else { "" }
+          Write-Host "Versions -> tag=$tagVer, package.json=$pkgVer, tauri.conf.json=$tauriVer, Cargo.toml=$cargoVer"
+          if ($tagVer -ne $pkgVer -or $tagVer -ne $tauriVer -or $tagVer -ne $cargoVer) {
+            Write-Error "Version mismatch between git tag (v$tagVer) and project manifests."
+            exit 1
+          }
+
       - name: Run Rust gates before packaging
         run: npm run check:rust
 
