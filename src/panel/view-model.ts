@@ -288,3 +288,47 @@ export function presentListenerStatus(status: ListenerStatus): ListenerStatusPre
       };
   }
 }
+
+export interface ShortcutKeyEventLike {
+  readonly key: string;
+  readonly ctrlKey: boolean;
+  readonly metaKey: boolean;
+  readonly altKey: boolean;
+  readonly shiftKey: boolean;
+}
+
+const MODIFIER_ONLY_KEYS: ReadonlySet<string> = new Set<string>([
+  "Control",
+  "Alt",
+  "Shift",
+  "Meta",
+]);
+
+const IGNORED_RECORDER_KEYS: ReadonlySet<string> = new Set<string>([
+  "Enter",
+  "Escape",
+  "Tab",
+  "Dead",
+  "Process",
+  "Unidentified",
+]);
+
+/** Convert a keydown event into a normalized Tauri shortcut string, or `null` if incomplete. */
+export function formatRecordedShortcut(ev: ShortcutKeyEventLike): string | null {
+  if (IGNORED_RECORDER_KEYS.has(ev.key) || MODIFIER_ONLY_KEYS.has(ev.key)) {
+    return null;
+  }
+  const mods: string[] = [];
+  if (ev.ctrlKey || ev.metaKey) mods.push("CommandOrControl");
+  if (ev.altKey) mods.push("Alt");
+  if (ev.shiftKey) mods.push("Shift");
+  if (mods.length === 0) {
+    return null;
+  }
+  const trimmed = ev.key === " " ? "Space" : ev.key.trim();
+  if (trimmed.length === 0) {
+    return null;
+  }
+  const mainKey = trimmed.length === 1 ? trimmed.toUpperCase() : trimmed;
+  return [...mods, mainKey].join("+");
+}

@@ -2,7 +2,11 @@ import { useEffect, useState } from "react";
 import type { AppSnapshot, HudPreferences } from "../../shared/bridge-contracts";
 import type { ShortcutUpdateOutcome } from "../panel-bridge";
 import type { PanelTheme } from "../theme";
-import { presentListenerStatus, validateBossShortcutInput } from "../view-model";
+import {
+  formatRecordedShortcut,
+  presentListenerStatus,
+  validateBossShortcutInput,
+} from "../view-model";
 
 export interface SettingsTabProps {
   readonly snapshot: AppSnapshot;
@@ -80,6 +84,7 @@ export function SettingsTab(props: SettingsTabProps) {
           <div style={{ display: "flex", gap: "4px" }}>
             <button
               type="button"
+              className="dc-btn"
               onClick={() => props.onUpdatePreferences({ isDisguised: !preferences.isDisguised })}
               style={pillBtnStyle(preferences.isDisguised)}
             >
@@ -87,6 +92,7 @@ export function SettingsTab(props: SettingsTabProps) {
             </button>
             <button
               type="button"
+              className="dc-btn"
               onClick={() =>
                 props.onUpdatePreferences({
                   isClickThroughLocked: !preferences.isClickThroughLocked,
@@ -98,6 +104,7 @@ export function SettingsTab(props: SettingsTabProps) {
             </button>
             <button
               type="button"
+              className="dc-btn"
               onClick={() =>
                 props.onUpdatePreferences({ autoHideFullscreen: !preferences.autoHideFullscreen })
               }
@@ -109,7 +116,7 @@ export function SettingsTab(props: SettingsTabProps) {
         </div>
 
         <div style={rowStyle}>
-          <label htmlFor="hud-opacity-range">
+          <label htmlFor="hud-opacity-range" style={{ fontVariantNumeric: "tabular-nums" }}>
             透明度 ({Math.round(preferences.opacity * 100)}%)
           </label>
           <input
@@ -132,7 +139,16 @@ export function SettingsTab(props: SettingsTabProps) {
             <input
               id="boss-shortcut-input"
               type="text"
+              placeholder="按下组合键录入或手动输入"
               value={shortcutDraft}
+              onKeyDown={(ev) => {
+                const recorded = formatRecordedShortcut(ev);
+                if (recorded !== null) {
+                  ev.preventDefault();
+                  setShortcutDraft(recorded);
+                  setShortcutFeedback(null);
+                }
+              }}
               onChange={(ev) => {
                 setShortcutDraft(ev.target.value);
                 setShortcutFeedback(null);
@@ -149,6 +165,7 @@ export function SettingsTab(props: SettingsTabProps) {
             />
             <button
               type="button"
+              className="dc-btn"
               onClick={() => void handleSaveShortcut()}
               style={pillBtnStyle(false)}
             >
@@ -176,12 +193,16 @@ export function SettingsTab(props: SettingsTabProps) {
           <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
             <button
               type="button"
+              className="dc-btn"
               onClick={() => props.onUpdatePreferences({ isMuted: !preferences.isMuted })}
               style={pillBtnStyle(!preferences.isMuted)}
             >
               {preferences.isMuted ? "已静音" : "音效开启"}
             </button>
-            <label htmlFor="hud-volume-range" style={{ color: props.theme.textMuted }}>
+            <label
+              htmlFor="hud-volume-range"
+              style={{ color: props.theme.textMuted, fontVariantNumeric: "tabular-nums" }}
+            >
               音量 {Math.round(preferences.volume * 100)}%
             </label>
           </div>
@@ -203,6 +224,7 @@ export function SettingsTab(props: SettingsTabProps) {
           <div style={{ display: "flex", gap: "4px" }}>
             <button
               type="button"
+              className="dc-btn"
               onClick={() => void props.onToggleListenerPaused(listenerStatus.state !== "PAUSED")}
               style={pillBtnStyle(listenerStatus.state === "PAUSED")}
             >
@@ -210,6 +232,7 @@ export function SettingsTab(props: SettingsTabProps) {
             </button>
             <button
               type="button"
+              className="dc-btn"
               disabled={props.autostartEnabled === null}
               onClick={() => void props.onToggleAutostart(!(props.autostartEnabled ?? false))}
               style={pillBtnStyle(props.autostartEnabled === true)}
@@ -218,6 +241,7 @@ export function SettingsTab(props: SettingsTabProps) {
             </button>
             <button
               type="button"
+              className="dc-btn"
               onClick={() => void props.onResetHudPosition()}
               style={pillBtnStyle(false)}
             >
@@ -254,6 +278,7 @@ export function SettingsTab(props: SettingsTabProps) {
             <div style={{ display: "flex", gap: "4px" }}>
               <button
                 type="button"
+                className="dc-btn"
                 onClick={() => {
                   setConfirmReset(false);
                   void props.onResetSaveData();
@@ -272,6 +297,7 @@ export function SettingsTab(props: SettingsTabProps) {
               </button>
               <button
                 type="button"
+                className="dc-btn"
                 onClick={() => setConfirmReset(false)}
                 style={pillBtnStyle(false)}
               >
@@ -281,6 +307,7 @@ export function SettingsTab(props: SettingsTabProps) {
           ) : (
             <button
               type="button"
+              className="dc-btn"
               onClick={() => setConfirmReset(true)}
               style={{
                 border: `1px solid ${props.theme.danger}`,

@@ -57,7 +57,13 @@ export function NatalTab(props: NatalTabProps) {
               </span>
             ) : null}
           </div>
-          <div style={{ fontSize: "11px", color: props.theme.textMuted }}>
+          <div
+            style={{
+              fontSize: "11px",
+              color: props.theme.textMuted,
+              fontVariantNumeric: "tabular-nums",
+            }}
+          >
             灵石 {vm.spiritStones} · 重铸石 {vm.reforgeStones}
           </div>
         </div>
@@ -87,6 +93,7 @@ export function NatalTab(props: NatalTabProps) {
             alignItems: "center",
             justifyContent: "space-between",
             fontSize: "10.5px",
+            fontVariantNumeric: "tabular-nums",
             color: props.theme.textMuted,
           }}
         >
@@ -97,6 +104,7 @@ export function NatalTab(props: NatalTabProps) {
           {vm.ctaMode === "tribulation" ? (
             <button
               type="button"
+              className="dc-btn"
               disabled={vm.shieldCooldownSec > 0}
               onClick={() => props.onEngineAction({ type: "ACTIVATE_SHIELD" })}
               style={{
@@ -123,6 +131,7 @@ export function NatalTab(props: NatalTabProps) {
           {vm.ctaMode === "retry_ready" ? (
             <button
               type="button"
+              className="dc-btn"
               onClick={() => props.onEngineAction({ type: "RETRY_TRIBULATION" })}
               style={{
                 border: `1px solid ${props.theme.accent}`,
@@ -169,6 +178,20 @@ export function NatalTab(props: NatalTabProps) {
                   <span style={{ fontSize: "10.5px", color: props.theme.textMuted, flexShrink: 0 }}>
                     {slotVm.slotLabel}
                   </span>
+                  <span
+                    style={{
+                      fontSize: "9.5px",
+                      fontWeight: 600,
+                      color: rarityColor,
+                      border: `1px solid ${rarityColor}`,
+                      borderRadius: "4px",
+                      padding: "0 4px",
+                      lineHeight: "14px",
+                      flexShrink: 0,
+                    }}
+                  >
+                    {slotVm.rarityLabel}
+                  </span>
                   <select
                     aria-label={`选择${slotVm.slotLabel}`}
                     value={slotVm.equippedId}
@@ -180,7 +203,7 @@ export function NatalTab(props: NatalTabProps) {
                       borderRadius: "4px",
                       fontSize: "11px",
                       padding: "1px 4px",
-                      maxWidth: "150px",
+                      maxWidth: "126px",
                     }}
                   >
                     {slotVm.ownedOptions.map((opt) => (
@@ -193,6 +216,7 @@ export function NatalTab(props: NatalTabProps) {
 
                 <button
                   type="button"
+                  className="dc-btn"
                   disabled={!slotVm.canReroll}
                   title={slotVm.rerollDisabledReason ?? "消耗 1 枚重铸石洗练副词条"}
                   onClick={() =>
@@ -254,6 +278,7 @@ export function NatalTab(props: NatalTabProps) {
               <div style={{ display: "flex", gap: "4px", flexShrink: 0 }}>
                 <button
                   type="button"
+                  className="dc-btn"
                   onClick={() => {
                     setConfirmReincarnate(false);
                     props.onEngineAction({ type: "REINCARNATE" });
@@ -272,6 +297,7 @@ export function NatalTab(props: NatalTabProps) {
                 </button>
                 <button
                   type="button"
+                  className="dc-btn"
                   onClick={() => setConfirmReincarnate(false)}
                   style={{
                     border: `1px solid ${props.theme.border}`,

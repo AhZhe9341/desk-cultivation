@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web-quality:
+    name: Web Quality & Core Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck, lint, and core purity guard
+        run: npm run check:fast
+
+      - name: Run Vitest suite with coverage gate
+        run: npm run test:coverage
+
+      - name: Production Vite multi-page build
+        run: npm run build
+
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+  rust-windows:
+    name: Rust Native & Tauri Build (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      - name: Resolve Rust toolchain from rust-toolchain.toml
+        id: rust-channel
+        shell: pwsh
+        run: |
+          $channel = "stable"
+          if (Test-Path "rust-toolchain.toml") {
+            $match = Select-String -Path "rust-toolchain.toml" -Pattern '^\s*channel\s*=\s*["'']([^"'']+)["'']' | Select-Object -First 1
+            if ($match) { $channel = $match.Matches[0].Groups[1].Value }
+          }
+          "channel=$channel" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Resolved Rust toolchain channel: $channel"
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.rust-channel.outputs.channel }}
+          components: rustfmt, clippy
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ./src-tauri -> target
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify zero input-injection or key-identity symbols
+        shell: pwsh
+        run: |
+          $rsFiles = Get-ChildItem -Path src-tauri/src -Recurse -Filter *.rs | Select-Object -ExpandProperty FullName
+          $hits = @()
+          if ($rsFiles) {
+            $hits += Select-String -Path $rsFiles -Pattern "SendInput|SetWindowsHookEx|enigo|rdev|VKey|MakeCode"
+          }
+          $hits += Select-String -Path src-tauri/Cargo.toml -Pattern "enigo|rdev|Win32_UI_Input_KeyboardAndMouse" |
+            Where-Object { $_.Line.TrimStart() -notmatch '^#' }
+          if ($hits.Count -gt 0) {
+            $hits | ForEach-Object { Write-Error "$($_.Path):$($_.LineNumber): $($_.Line)" }
+            exit 1
+          }
+          Write-Host "[privacy-guard] OK: zero forbidden symbols found."
+
+      - name: Rust format, clippy, and unit tests
+        run: npm run check:rust
+
+      - name: Build Tauri Release executable (no bundle)
+        run: npx tauri build --no-bundle

@@ -40,6 +40,9 @@ export function CavePanel() {
 
   useEffect(() => {
     const handleKey = (ev: KeyboardEvent) => {
+      if (ev.defaultPrevented) {
+        return;
+      }
       if (ev.key === "Escape") {
         void bridgeRef.current?.hidePanel();
         return;
@@ -149,6 +152,7 @@ export function CavePanel() {
                 <button
                   key={tab.id}
                   type="button"
+                  className="dc-tab"
                   role="tab"
                   aria-selected={selected}
                   onClick={() => setActiveTab(tab.id)}
@@ -172,6 +176,7 @@ export function CavePanel() {
 
         <button
           type="button"
+          className="dc-btn"
           title="收起 (Esc)"
           aria-label="收起掌中洞府"
           onClick={() => void bridgeRef.current?.hidePanel()}

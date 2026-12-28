@@ -5,6 +5,7 @@ import type { AppSnapshot } from "../shared/bridge-contracts";
 import type { ListenerStatus, LogicalRect } from "../shared/ipc-contracts";
 import { DisguiseSkin } from "./DisguiseSkin";
 import { formatHudSubline, formatShortRealm } from "./format";
+import { CaveIcon, ClickThroughIcon, DisguiseIcon, SoundIcon } from "./HudIcons";
 import type { TargetFps } from "./runtime";
 import { SpriteCanvas } from "./SpriteCanvas";
 
@@ -154,14 +155,18 @@ export function FloatBar(props: FloatBarProps) {
         : `${stage.name} · 拖拽可移动`;
 
   const microBtnStyle = (active: boolean): CSSProperties => ({
-    border: active ? "1px solid rgba(100, 194, 166, 0.7)" : "1px solid rgba(244, 239, 230, 0.22)",
+    width: "22px",
+    height: "22px",
+    padding: 0,
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    border: active ? "1px solid rgba(100, 194, 166, 0.75)" : "1px solid rgba(244, 239, 230, 0.18)",
     borderRadius: "5px",
-    background: active ? "rgba(53, 93, 82, 0.9)" : "rgba(32, 36, 44, 0.88)",
-    color: "#f4efe6",
-    fontSize: "10px",
-    padding: "2px 5px",
-    lineHeight: "14px",
+    background: active ? "rgba(53, 93, 82, 0.92)" : "rgba(32, 36, 44, 0.9)",
+    color: active ? "#aef0da" : "#ece7dc",
     cursor: "pointer",
+    transition: "background 120ms ease, border-color 120ms ease",
   });
 
   return (
@@ -315,6 +320,7 @@ export function FloatBar(props: FloatBarProps) {
                 data-tauri-drag-region
                 style={{
                   fontSize: "10px",
+                  fontVariantNumeric: "tabular-nums",
                   color: props.showFirstLaunchHint ? "#9ed8c6" : "#b9b4a8",
                   whiteSpace: "nowrap",
                   overflow: "hidden",
@@ -325,19 +331,21 @@ export function FloatBar(props: FloatBarProps) {
               </span>
             </div>
 
-            {/* 4. Hover-only 4 micro icons: 洞府 / 穿透 / 伪装 / 静音 */}
+            {/* 4. Hover-only 4 compact SVG icon buttons with soft left fade mask */}
             <div
               style={{
                 position: "absolute",
-                right: "6px",
+                right: "4px",
                 top: "50%",
                 transform: "translateY(-50%)",
                 display: "flex",
                 alignItems: "center",
                 gap: "3px",
-                padding: "2px 4px",
+                padding: "3px 4px 3px 16px",
                 borderRadius: "6px",
-                background: `rgba(22, 25, 30, ${Math.min(1, preferences.opacity + 0.04)})`,
+                background:
+                  "linear-gradient(90deg, rgba(22, 25, 30, 0) 0%, " +
+                  `rgba(22, 25, 30, ${Math.min(1, preferences.opacity + 0.1)}) 18%)`,
                 opacity: hovered ? 1 : 0,
                 pointerEvents: hovered ? "auto" : "none",
                 transition: "opacity 140ms ease",
@@ -350,16 +358,16 @@ export function FloatBar(props: FloatBarProps) {
                 onClick={props.onTogglePanel}
                 style={microBtnStyle(false)}
               >
-                洞府
+                <CaveIcon />
               </button>
               <button
                 type="button"
-                title="鼠标全穿透锁"
+                title={preferences.isClickThroughLocked ? "已锁定穿透" : "鼠标全穿透锁"}
                 aria-label="切换鼠标穿透"
                 onClick={props.onToggleClickThrough}
                 style={microBtnStyle(preferences.isClickThroughLocked)}
               >
-                穿透
+                <ClickThroughIcon locked={preferences.isClickThroughLocked} />
               </button>
               <button
                 type="button"
@@ -368,7 +376,7 @@ export function FloatBar(props: FloatBarProps) {
                 onClick={props.onToggleDisguise}
                 style={microBtnStyle(preferences.isDisguised)}
               >
-                伪装
+                <DisguiseIcon active={false} />
               </button>
               <button
                 type="button"
@@ -377,7 +385,7 @@ export function FloatBar(props: FloatBarProps) {
                 onClick={props.onToggleMute}
                 style={microBtnStyle(!preferences.isMuted)}
               >
-                {preferences.isMuted ? "静音" : "有声"}
+                <SoundIcon muted={preferences.isMuted} />
               </button>
             </div>
 
