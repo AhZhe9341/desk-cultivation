@@ -1,0 +1,323 @@
+import { describe, expect, it } from "vitest";
+import {
+  ARTIFACT_IDS,
+  ARTIFACTS,
+  BASE_IDLE_QI_PER_SEC,
+  QI_PER_CLICK,
+  QI_PER_KEY,
+  QI_PER_SCROLL,
+  REALM_STAGES,
+  STARTER_EQUIPPED,
+  SUBSTAT_COUNT_BY_RARITY,
+} from "../../src/core/constants";
+import { nextRandom, randomInt, randomRange } from "../../src/core/rng";
+import type { GameState, RealmStageId, SaveEnvelopeV1, SaveRepository } from "../../src/core/types";
+import {
+  computeSaveChecksum,
+  createSaveEnvelope,
+  parseSaveEnvelope,
+  validatePulseBatch,
+} from "../../src/core/validation";
+
+function makeValidState(): GameState {
+  return {
+    stageIndex: 0,
+    isAscensionReady: false,
+    qi: 120,
+    spiritStones: 30,
+    reforgeStones: 2,
+    reincarnationCycle: 0,
+    lastBatchId: 5,
+    lastTickMs: 1_766_560_000_000,
+    rngState: 0x12345678,
+    isMeditating: false,
+    idleElapsedSec: 0,
+    isAgitated: false,
+    agitatedRemainingSec: 0,
+    injuryRemainingSec: 0,
+    tribulationRetryCount: 0,
+    shieldCooldownSec: 0,
+    shieldActiveSec: 0,
+    swordIntentRemainingSec: 0,
+    recentKeyTimestampsMs: [],
+    furnaceScrollCharge: 0,
+    nextOrbCountdownSec: 600,
+    tokenBuckets: { key: 6, click: 3, scroll: 1 },
+    equipped: { ...STARTER_EQUIPPED },
+    ownedArtifacts: {
+      [ARTIFACT_IDS.bambooSword]: { id: ARTIFACT_IDS.bambooSword, substats: [] },
+      [ARTIFACT_IDS.warmWhiteJade]: { id: ARTIFACT_IDS.warmWhiteJade, substats: [] },
+      [ARTIFACT_IDS.spiritGrassPendant]: { id: ARTIFACT_IDS.spiritGrassPendant, substats: [] },
+    },
+    tribulation: null,
+    activeOrb: null,
+    dailyMerit: {
+      dateKey: "2026-12-24",
+      keys: 100,
+      clicks: 20,
+      scrolls: 30,
+      qiGained: 170,
+      stonesGained: 0,
+      tribulationsPassed: 0,
+      tribulationsFailed: 0,
+    },
+  };
+}
+
+describe("core constants", () => {
+  it("defines 17 realm stages totaling 1,187,200 Qi", () => {
+    expect(REALM_STAGES).toHaveLength(17);
+    const totalQi = REALM_STAGES.reduce((sum, stage) => sum + stage.qiRequired, 0);
+    expect(totalQi).toBe(1_187_200);
+  });
+
+  it("defines 12 artifacts evenly split across 3 slots with decoupled taixu seal", () => {
+    expect(ARTIFACTS).toHaveLength(12);
+    expect(ARTIFACTS.filter((a) => a.slot === "sword")).toHaveLength(4);
+    expect(ARTIFACTS.filter((a) => a.slot === "jade")).toHaveLength(4);
+    expect(ARTIFACTS.filter((a) => a.slot === "pendant")).toHaveLength(4);
+    expect(SUBSTAT_COUNT_BY_RARITY).toEqual({ common: 0, rare: 1, epic: 2, legendary: 2 });
+
+    const taixu = ARTIFACTS.find((a) => a.id === ARTIFACT_IDS.taixuSlackerSeal);
+    expect(taixu?.summary).not.toContain("伪装");
+  });
+
+  it("matches the active 1-hour Qi baseline (~1.78x idle)", () => {
+    const activeHour = 3000 * QI_PER_KEY + 400 * QI_PER_CLICK + 600 * QI_PER_SCROLL;
+    const mixedHour = activeHour + 900 * BASE_IDLE_QI_PER_SEC;
+    const idleHour = 3600 * BASE_IDLE_QI_PER_SEC;
+    expect(mixedHour).toBe(5120);
+    expect(idleHour).toBe(2880);
+  });
+});
+
+describe("deterministic rng", () => {
+  it("reproduces identical sequences for the same seed", () => {
+    const firstRun: number[] = [];
+    let s1 = 42;
+    for (let i = 0; i < 5; i += 1) {
+      const step = nextRandom(s1);
+      firstRun.push(step.value);
+      s1 = step.nextState;
+    }
+
+    const secondRun: number[] = [];
+    let s2 = 42;
+    for (let i = 0; i < 5; i += 1) {
+      const step = nextRandom(s2);
+      secondRun.push(step.value);
+      s2 = step.nextState;
+    }
+
+    expect(firstRun).toEqual(secondRun);
+    expect(firstRun.every((v) => v >= 0 && v < 1)).toBe(true);
+  });
+
+  it("bounds randomRange and randomInt outputs", () => {
+    const rangeStep = randomRange(99, 480, 900);
+    expect(rangeStep.value).toBeGreaterThanOrEqual(480);
+    expect(rangeStep.value).toBeLessThan(900);
+
+    const intStep = randomInt(99, 1, 3);
+    expect(Number.isInteger(intStep.value)).toBe(true);
+    expect(intStep.value).toBeGreaterThanOrEqual(1);
+    expect(intStep.value).toBeLessThanOrEqual(3);
+  });
+});
+
+describe("validatePulseBatch", () => {
+  it("accepts valid batches and strips unexpected extra fields", () => {
+    const raw = {
+      batchId: 1,
+      timestampMs: 1000,
+      keys: 5,
+      clicks: 2,
+      scrolls: 1,
+      keyCode: "KeyA",
+      char: "a",
+    };
+    const result = validatePulseBatch(raw);
+    expect(result).toEqual({
+      ok: true,
+      value: { batchId: 1, timestampMs: 1000, keys: 5, clicks: 2, scrolls: 1 },
+    });
+    if (result.ok) {
+      expect("keyCode" in result.value).toBe(false);
+      expect("char" in result.value).toBe(false);
+    }
+  });
+
+  it.each([
+    ["non-object", null],
+    ["zero batchId", { batchId: 0, timestampMs: 100, keys: 0, clicks: 0, scrolls: 0 }],
+    ["negative keys", { batchId: 1, timestampMs: 100, keys: -1, clicks: 0, scrolls: 0 }],
+    ["float clicks", { batchId: 1, timestampMs: 100, keys: 0, clicks: 1.5, scrolls: 0 }],
+    ["NaN scrolls", { batchId: 1, timestampMs: 100, keys: 0, clicks: 0, scrolls: Number.NaN }],
+    [
+      "Infinity timestamp",
+      { batchId: 1, timestampMs: Number.POSITIVE_INFINITY, keys: 1, clicks: 0, scrolls: 0 },
+    ],
+    ["over max batch cap", { batchId: 1, timestampMs: 100, keys: 1001, clicks: 0, scrolls: 0 }],
+  ])("rejects invalid pulse batch: %s", (_label, input) => {
+    const result = validatePulseBatch(input);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe("INVALID_PULSE_BATCH");
+    }
+  });
+});
+
+describe("parseSaveEnvelope", () => {
+  it("round-trips a valid envelope including active tribulation, orb, and substats", () => {
+    const base = makeValidState();
+    const state: GameState = {
+      ...base,
+      ownedArtifacts: {
+        ...base.ownedArtifacts,
+        [ARTIFACT_IDS.galeSword]: {
+          id: ARTIFACT_IDS.galeSword,
+          substats: [{ kind: "keyQiPct", value: 0.08 }],
+        },
+      },
+      equipped: { ...base.equipped, sword: ARTIFACT_IDS.galeSword },
+      tribulation: {
+        stageId: "lianqi-1" as RealmStageId,
+        isMajor: false,
+        totalStrikes: 3,
+        strikesLanded: 1,
+        totalDamage: 120,
+        elapsedSec: 10,
+        durationSec: 30,
+        currentBarrier: 80,
+        bufferedQi: 50,
+      },
+      activeOrb: { orbId: "orb-1", kind: "spirit_orb", expiresAtMs: 1_766_560_025_000 },
+    };
+    const envelope = createSaveEnvelope(state, 1_766_560_000_500);
+    const serialized = JSON.stringify({
+      state: { ...state, dailyMerit: { ...state.dailyMerit } },
+      checksum: envelope.checksum,
+      savedAtMs: envelope.savedAtMs,
+      schemaVersion: envelope.schemaVersion,
+    });
+
+    const parsed = parseSaveEnvelope(serialized);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.value.state.qi).toBe(120);
+      expect(parsed.value.checksum).toBe(computeSaveChecksum(1, envelope.savedAtMs, state));
+    }
+  });
+
+  it("rejects malformed JSON strings and non-object envelopes", () => {
+    for (const bad of ["{broken", "[]", 42]) {
+      const parsed = parseSaveEnvelope(bad);
+      expect(parsed.ok).toBe(false);
+      if (!parsed.ok) {
+        expect(parsed.error.code).toBe("SAVE_CORRUPTED");
+      }
+    }
+  });
+
+  it("rejects unsupported schemaVersion", () => {
+    const envelope = createSaveEnvelope(makeValidState(), 1000);
+    const parsed = parseSaveEnvelope({ ...envelope, schemaVersion: 2 });
+    expect(parsed.ok).toBe(false);
+    if (!parsed.ok) {
+      expect(parsed.error.code).toBe("UNSUPPORTED_SAVE_VERSION");
+    }
+  });
+
+  it("rejects invalid checksum format and tampered state", () => {
+    const envelope = createSaveEnvelope(makeValidState(), 1000);
+    const badFormat = parseSaveEnvelope({ ...envelope, checksum: "NOT_HEX" });
+    expect(badFormat.ok).toBe(false);
+    if (!badFormat.ok) {
+      expect(badFormat.error.code).toBe("SAVE_CORRUPTED");
+    }
+
+    const tampered = parseSaveEnvelope({ ...envelope, state: { ...envelope.state, qi: 999_999 } });
+    expect(tampered.ok).toBe(false);
+    if (!tampered.ok) {
+      expect(tampered.error.code).toBe("SAVE_CORRUPTED");
+    }
+  });
+
+  it("rejects saves with invalid equipped slot, unowned artifact, or bad dateKey", () => {
+    const state = makeValidState();
+    const badSlot = createSaveEnvelope(
+      { ...state, equipped: { ...state.equipped, sword: ARTIFACT_IDS.warmWhiteJade } },
+      1000,
+    );
+    expect(parseSaveEnvelope(badSlot).ok).toBe(false);
+
+    const unowned = createSaveEnvelope(
+      { ...state, equipped: { ...state.equipped, sword: ARTIFACT_IDS.galeSword } },
+      1000,
+    );
+    expect(parseSaveEnvelope(unowned).ok).toBe(false);
+
+    const badDate = createSaveEnvelope(
+      { ...state, dailyMerit: { ...state.dailyMerit, dateKey: "2026/12/24" } },
+      1000,
+    );
+    expect(parseSaveEnvelope(badDate).ok).toBe(false);
+  });
+
+  it("rejects saves with invalid tribulation, orb, or substat fields", () => {
+    const state = makeValidState();
+    const badTrib = createSaveEnvelope(
+      {
+        ...state,
+        tribulation: {
+          stageId: "unknown-stage" as RealmStageId,
+          isMajor: false,
+          totalStrikes: 3,
+          strikesLanded: 0,
+          totalDamage: 100,
+          elapsedSec: 0,
+          durationSec: 30,
+          currentBarrier: 100,
+          bufferedQi: 0,
+        },
+      },
+      1000,
+    );
+    expect(parseSaveEnvelope(badTrib).ok).toBe(false);
+
+    const badOrb = createSaveEnvelope(
+      {
+        ...state,
+        activeOrb: { orbId: "", kind: "spirit_orb", expiresAtMs: 1000 },
+      },
+      1000,
+    );
+    expect(parseSaveEnvelope(badOrb).ok).toBe(false);
+
+    const badSubstat = createSaveEnvelope(
+      {
+        ...state,
+        ownedArtifacts: {
+          ...state.ownedArtifacts,
+          [ARTIFACT_IDS.bambooSword]: {
+            id: ARTIFACT_IDS.bambooSword,
+            substats: [{ kind: "keyQiPct", value: -0.1 }],
+          },
+        },
+      },
+      1000,
+    );
+    expect(parseSaveEnvelope(badSubstat).ok).toBe(false);
+  });
+
+  it("matches SaveRepository nullable envelope contract", async () => {
+    const envelope: SaveEnvelopeV1 = createSaveEnvelope(makeValidState(), 1000);
+    const memoryRepo: SaveRepository = {
+      load: async () => ({ ok: true, value: null }),
+      save: async () => ({ ok: true, value: undefined }),
+    };
+
+    expect(await memoryRepo.load()).toEqual({ ok: true, value: null });
+    expect(await memoryRepo.save(envelope)).toEqual({ ok: true, value: undefined });
+  });
+});
