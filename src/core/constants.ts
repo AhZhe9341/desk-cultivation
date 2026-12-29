@@ -1,4 +1,5 @@
 import type {
+  AchievementId,
   ArtifactDefinition,
   ArtifactId,
   ArtifactSlot,
@@ -6,6 +7,7 @@ import type {
   Rarity,
   RealmStage,
   RealmStageId,
+  ShopItemId,
   SubstatKind,
 } from "./types";
 
@@ -57,17 +59,41 @@ export const ENCOUNTER_MAX_INTERVAL_SEC = 30 * 60;
 export const ENCOUNTER_LIFETIME_SEC = 45;
 
 export const REROLL_STONE_COST = 1;
+export const LOCKED_REROLL_SPIRIT_STONE_COST = 60;
 export const REFORGE_PITY_THRESHOLD = 3;
 export const ARTISAN_REDUCED_PITY_THRESHOLD = 2;
 export const REINCARNATION_QI_BONUS_PER_CYCLE = 0.15;
 export const DAO_FRUIT_POINTS_PER_CYCLE = 2;
 export const MAX_DAO_TALENT_RANK = 5;
 
+export const MAX_WARD_TALISMANS = 3;
+export const WARD_TALISMAN_BARRIER_BONUS = 0.25;
+export const INCENSE_DURATION_SEC = 10 * 60;
+export const MAX_INCENSE_DURATION_SEC = 30 * 60;
+export const INCENSE_GLOBAL_QI_BONUS = 0.25;
+
 export const DAO_TALENT_IDS: readonly DaoTalentId[] = [
   "breathingMethod",
   "dreamScripture",
   "thunderBody",
   "artisanMaster",
+];
+
+export const SHOP_ITEM_IDS: readonly ShopItemId[] = [
+  "reforge_stone",
+  "ward_talisman",
+  "incense_stick",
+];
+
+export const ACHIEVEMENT_IDS: readonly AchievementId[] = [
+  "first_breakthrough",
+  "daily_ten_thousand",
+  "artifact_half",
+  "artifact_full",
+  "encounter_adept",
+  "stone_tycoon",
+  "ascended_once",
+  "reincarnated_sage",
 ];
 
 export const ARTIFACT_IDS = {
