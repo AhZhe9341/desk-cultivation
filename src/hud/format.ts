@@ -25,6 +25,10 @@ export interface DisguiseMetrics {
   readonly cpuPct: number;
   readonly ramPct: number;
   readonly sparkline: readonly number[];
+  readonly lineNumber: number;
+  readonly colNumber: number;
+  readonly latencyMs: number;
+  readonly isActive: boolean;
 }
 
 /** Compact realm tag tailored for the 280x56 floating capsule. */
@@ -33,6 +37,23 @@ export function formatShortRealm(stageName: string, isAscensionReady: boolean): 
     return "金丹·大成";
   }
   return SHORT_REALM_MAP[stageName] ?? stageName;
+}
+
+/** Keep HUD Qi numbers crisp so mid/late-game values never collide with hover controls. */
+export function formatCompactQi(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) {
+    return "0";
+  }
+  const whole = Math.floor(value);
+  if (whole < 10_000) {
+    return String(whole);
+  }
+  if (whole < 1_000_000) {
+    const k = whole / 1000;
+    return whole >= 100_000 ? `${Math.round(k)}k` : `${Number(k.toFixed(1))}k`;
+  }
+  const m = whole / 1_000_000;
+  return `${Number(m.toFixed(2))}m`;
 }
 
 /** Format remaining seconds as compact `m:ss` or `ss` countdown. */
@@ -50,33 +71,41 @@ export function formatCountdownSec(seconds: number): string {
 }
 
 /** Derive compact secondary status line for the cultivator HUD capsule. */
-export function formatHudSubline(game: GameState): string {
+export function formatHudSubline(game: GameState, compact = false): string {
   const stage = getCurrentStage(game);
+  const qiLabel = formatCompactQi(game.qi);
+  const reqLabel = formatCompactQi(stage.qiRequired);
+
   if (game.tribulation !== null) {
     const remainSec = Math.max(0, game.tribulation.durationSec - game.tribulation.elapsedSec);
     const barrier = Math.max(0, Math.round(game.tribulation.currentBarrier));
+    if (compact) {
+      return `劫 ${formatCountdownSec(remainSec)} · ${barrier}`;
+    }
     return `渡劫 ${formatCountdownSec(remainSec)} · 罡气 ${barrier}`;
   }
   if (game.injuryRemainingSec > 0) {
-    return `轻伤吐纳 · ${formatCountdownSec(game.injuryRemainingSec)}`;
+    return compact
+      ? `轻伤 ${formatCountdownSec(game.injuryRemainingSec)}`
+      : `轻伤吐纳 · ${formatCountdownSec(game.injuryRemainingSec)}`;
   }
   if (!game.isAscensionReady && game.qi >= stage.qiRequired) {
-    return "气海已满 · 点击小人再渡劫";
+    return compact ? "气满·点小人" : "气海已满 · 点击小人再渡劫";
   }
   if (game.isMeditating) {
-    return `闭关纳气 · ${Math.floor(game.qi)}/${stage.qiRequired}`;
+    return compact ? `闭关 ${qiLabel}/${reqLabel}` : `闭关纳气 · ${qiLabel}/${reqLabel}`;
   }
   if (game.isAgitated) {
-    return `真气微躁 · ${Math.floor(game.qi)}/${stage.qiRequired}`;
+    return compact ? `微躁 ${qiLabel}/${reqLabel}` : `真气微躁 · ${qiLabel}/${reqLabel}`;
   }
   if (game.isAscensionReady) {
-    return `灵气 ${Math.floor(game.qi)} · 可兵解重修`;
+    return compact ? `大成 · ${qiLabel}` : `灵气 ${qiLabel} · 可兵解重修`;
   }
-  return `${Math.floor(game.qi)} / ${stage.qiRequired}`;
+  return compact ? `${qiLabel}/${reqLabel}` : `${qiLabel} / ${reqLabel}`;
 }
 
 /**
- * Derive neutral, plausible CPU / RAM metrics from recent pulse counts for `DisguiseSkin`.
+ * Derive neutral, plausible developer/monitor metrics from recent pulse counts for `DisguiseSkin`.
  * Pure visual projection; zero numerical game effect.
  */
 export function computeDisguiseMetrics(recentPulses: readonly number[]): DisguiseMetrics {
@@ -107,5 +136,17 @@ export function computeDisguiseMetrics(recentPulses: readonly number[]): Disguis
     return Math.min(0.95, Math.max(0.12, baseline + Math.min(0.68, v * 0.06)));
   });
 
-  return { cpuPct, ramPct, sparkline };
+  const lineNumber = 120 + (recentSum % 88);
+  const colNumber = 4 + ((latest * 3 + recentSum) % 42);
+  const latencyMs = Math.min(96, Math.max(11, 14 + (recentSum % 28)));
+
+  return {
+    cpuPct,
+    ramPct,
+    sparkline,
+    lineNumber,
+    colNumber,
+    latencyMs,
+    isActive: recentSum > 0,
+  };
 }

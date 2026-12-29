@@ -3,6 +3,7 @@ import { ARTIFACT_IDS, createInitialState, getCurrentStage } from "../../src/cor
 import {
   buildNatalViewModel,
   clampProgressPct,
+  describeRarityComparison,
   formatRecordedShortcut,
   formatSubstat,
   presentListenerStatus,
@@ -92,6 +93,53 @@ describe("cave-panel pure view-model", () => {
     expect(jadeSlot?.rerollDisabledReason).toContain("凡品");
 
     expect(formatSubstat({ kind: "critStoneChance", value: 0.03 })).toBe("暴击灵石 +3%");
+    expect(describeRarityComparison("common", "epic")).toBe("品质更高");
+    expect(describeRarityComparison("legendary", "rare")).toBe("品质较低");
+    expect(describeRarityComparison("epic", "epic")).toBe("同阶备选");
+  });
+
+  it("exposes resonances, reforge pity, encounters, collection count, and Dao talents", () => {
+    const base = createInitialState({ nowMs: START_MS, dateKey: "2026-12-28", seed: 5 });
+    const rich = {
+      ...base,
+      reincarnationCycle: 2,
+      reforgePityCount: 2,
+      ownedArtifacts: {
+        ...base.ownedArtifacts,
+        [ARTIFACT_IDS.tribulationBreakerSword]: {
+          id: ARTIFACT_IDS.tribulationBreakerSword,
+          substats: [],
+        },
+        [ARTIFACT_IDS.lightningWardJade]: {
+          id: ARTIFACT_IDS.lightningWardJade,
+          substats: [],
+        },
+      },
+      equipped: {
+        ...base.equipped,
+        sword: ARTIFACT_IDS.tribulationBreakerSword,
+        jade: ARTIFACT_IDS.lightningWardJade,
+      },
+      activeEncounter: {
+        encounterId: "enc-vm-1",
+        kind: "spirit_vein" as const,
+        title: "灵脉波动",
+        summary: "地脉灵气微涌",
+        primaryLabel: "引灵入体",
+        secondaryLabel: "凝脉成石",
+        expiresAtMs: START_MS + 30_000,
+      },
+    };
+    const vm = buildNatalViewModel(rich);
+    expect(vm.collectionOwned).toBe(5);
+    expect(vm.collectionTotal).toBe(15);
+    expect(vm.reforgePity.nextGuaranteed).toBe(true);
+    expect(vm.activeResonances.map((r) => r.id)).toEqual(["profound_harmony", "storm_ward"]);
+    expect(vm.encounterRemainingSec).toBe(30);
+    expect(vm.earnedTalentPoints).toBe(4);
+    expect(vm.availableTalentPoints).toBe(4);
+    expect(vm.talents).toHaveLength(4);
+    expect(vm.talents.every((t) => t.canAllocate)).toBe(true);
   });
 
   it("validates boss shortcut syntax consistently with Rust backend", () => {

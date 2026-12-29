@@ -1,6 +1,6 @@
 # Implementation Plan: 工位飞升录 (DeskCultivation) v0.2.0 全量优化
 
-> 状态：已完成 Phase 0（Dependabot 分组）与 Phase 1（纯核心全量升级），进入 Phase 2（浮窗与洞府 UI/UX）。
+> 状态：已完成 Phase 0–2（核心升级、浮窗防压字、多伪装皮肤、托盘切换、关键事件音效、本命 UI 与无障碍），进入 Phase 3（功德卡、导入导出、检查更新与发版）。
 > 基准分支：`main`（`2a2321f`，已完成 `v0.1.1` 发布产物校验，本地 `check:task` 13 文件 / 95 用例、`check:rust` 28 用例全绿）。
 
 ## Overview
@@ -66,11 +66,11 @@ Phase 0: 源码盘点 & 工程基座 (schemas / dependabot / vitest / branch rul
 
 ### Phase 2: 浮窗与洞府 UI/UX 打磨（`src/hud`, `src/panel`）
 
-- [ ] Task 9: `FloatBar` / `DisguiseSkin` 长数值悬停防压字、`:hover` 高亮与 `title`/`aria-label`
-- [ ] Task 10: 新增低存在感伪装皮肤（IDE 状态栏、极简终端输出行或番茄钟样式）与托盘快捷切换
-- [ ] Task 11: Web Audio 音效独立音量滑块与「仅关键事件提示」开关
-- [ ] Task 12: 「本命」页签接入法宝对比、共鸣高亮、奇遇轻量反馈与道果天赋分配 UI
-- [ ] Task 13: 全界面无障碍与键盘走查（`aria-label`、弹窗关闭焦点归还、明暗主题对比度）
+- [x] Task 9: `FloatBar` / `DisguiseSkin` 长数值悬停防压字、`:hover` 高亮与 `title`/`aria-label`
+- [x] Task 10: 新增低存在感伪装皮肤（IDE 状态栏、极简终端输出行或番茄钟样式）与托盘快捷切换
+- [x] Task 11: Web Audio 音效独立音量滑块与「仅关键事件提示」开关
+- [x] Task 12: 「本命」页签接入法宝对比、共鸣高亮、奇遇轻量反馈与道果天赋分配 UI
+- [x] Task 13: 全界面无障碍与键盘走查（`aria-label`、弹窗关闭焦点归还、明暗主题对比度）
 
 ### Checkpoint: HUD & Panel Verification
 

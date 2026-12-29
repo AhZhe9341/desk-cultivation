@@ -23,6 +23,7 @@ use shortcut::BossShortcutState;
 
 pub const EVENT_OVERLAY_VISIBILITY: &str = "overlay://visibility";
 pub const EVENT_OVERLAY_PANEL_VISIBILITY: &str = "overlay://panel-visibility";
+pub const EVENT_OVERLAY_CYCLE_DISGUISE: &str = "overlay://cycle-disguise";
 
 const POLL_ACTIVE_INTERVAL: Duration = Duration::from_millis(50);
 const POLL_IDLE_INTERVAL: Duration = Duration::from_millis(250);
@@ -304,6 +305,10 @@ pub fn reveal_hud_from_single_instance<R: Runtime>(app: &AppHandle<R>) {
             let _ = hud.set_focus();
         }
     }
+}
+
+pub fn emit_cycle_disguise<R: Runtime>(app: &AppHandle<R>) {
+    let _ = app.emit_to(HUD_WINDOW_LABEL, EVENT_OVERLAY_CYCLE_DISGUISE, ());
 }
 
 pub fn resolve_next_visibility(currently_visible: bool, requested: Option<bool>) -> bool {

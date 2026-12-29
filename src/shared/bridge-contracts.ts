@@ -17,11 +17,15 @@ export const EVENT_HUD_SNAPSHOT = "hud://snapshot" as const;
 export const EVENT_PANEL_COMMAND = "panel://command" as const;
 export const EVENT_PANEL_ACK = "panel://ack" as const;
 
+export type DisguiseSkinId = "monitor" | "ide" | "terminal";
+
 export interface HudPreferences {
   readonly isMuted: boolean;
+  readonly sfxKeyEventsOnly: boolean;
   readonly volume: number;
   readonly opacity: number;
   readonly isDisguised: boolean;
+  readonly disguiseSkin: DisguiseSkinId;
   readonly isClickThroughLocked: boolean;
   readonly autoHideFullscreen: boolean;
   readonly bossShortcut: string;
@@ -57,6 +61,7 @@ export interface PanelCommandAck {
 const VALID_SLOTS: ReadonlySet<string> = new Set<string>(["sword", "jade", "pendant"]);
 const VALID_TALENTS: ReadonlySet<string> = new Set<string>(DAO_TALENT_IDS);
 const VALID_CHOICES: ReadonlySet<string> = new Set<string>(["primary", "secondary"]);
+const VALID_DISGUISE_SKINS: ReadonlySet<string> = new Set<string>(["monitor", "ide", "terminal"]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -130,9 +135,11 @@ export function parseHudPreferencesPatch(raw: unknown): Partial<HudPreferences> 
   }
   const patch: {
     isMuted?: boolean;
+    sfxKeyEventsOnly?: boolean;
     volume?: number;
     opacity?: number;
     isDisguised?: boolean;
+    disguiseSkin?: DisguiseSkinId;
     isClickThroughLocked?: boolean;
     autoHideFullscreen?: boolean;
     bossShortcut?: string;
@@ -141,6 +148,10 @@ export function parseHudPreferencesPatch(raw: unknown): Partial<HudPreferences> 
   if (raw.isMuted !== undefined) {
     if (typeof raw.isMuted !== "boolean") return null;
     patch.isMuted = raw.isMuted;
+  }
+  if (raw.sfxKeyEventsOnly !== undefined) {
+    if (typeof raw.sfxKeyEventsOnly !== "boolean") return null;
+    patch.sfxKeyEventsOnly = raw.sfxKeyEventsOnly;
   }
   if (raw.volume !== undefined) {
     if (typeof raw.volume !== "number" || !Number.isFinite(raw.volume)) return null;
@@ -153,6 +164,12 @@ export function parseHudPreferencesPatch(raw: unknown): Partial<HudPreferences> 
   if (raw.isDisguised !== undefined) {
     if (typeof raw.isDisguised !== "boolean") return null;
     patch.isDisguised = raw.isDisguised;
+  }
+  if (raw.disguiseSkin !== undefined) {
+    if (typeof raw.disguiseSkin !== "string" || !VALID_DISGUISE_SKINS.has(raw.disguiseSkin)) {
+      return null;
+    }
+    patch.disguiseSkin = raw.disguiseSkin as DisguiseSkinId;
   }
   if (raw.isClickThroughLocked !== undefined) {
     if (typeof raw.isClickThroughLocked !== "boolean") return null;

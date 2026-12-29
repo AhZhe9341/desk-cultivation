@@ -1,14 +1,24 @@
+import type { ReforgePityStatus } from "../core/artifacts";
+import { computeArtifactResonances, getReforgePityStatus } from "../core/artifacts";
 import {
   ARTIFACTS,
   ARTIFACTS_BY_ID,
   REROLL_STONE_COST,
   SUBSTAT_COUNT_BY_RARITY,
 } from "../core/constants";
+import {
+  DAO_TALENT_DEFINITIONS,
+  getAvailableTalentPoints,
+  getEarnedTalentPoints,
+} from "../core/talents";
 import { getCurrentStage } from "../core/tribulation";
 import type {
+  ActiveEncounter,
   ArtifactId,
+  ArtifactResonance,
   ArtifactSlot,
   ArtifactSubstat,
+  DaoTalentId,
   GameState,
   Rarity,
   SubstatKind,
@@ -32,6 +42,8 @@ export interface ArtifactOptionView {
   readonly rarity: Rarity;
   readonly rarityLabel: string;
   readonly summary: string;
+  readonly substatLabels: readonly string[];
+  readonly isEquipped: boolean;
 }
 
 export interface ArtifactSlotView {
@@ -48,6 +60,15 @@ export interface ArtifactSlotView {
   readonly ownedOptions: readonly ArtifactOptionView[];
 }
 
+export interface DaoTalentView {
+  readonly id: DaoTalentId;
+  readonly name: string;
+  readonly rank: number;
+  readonly maxRank: number;
+  readonly summary: string;
+  readonly canAllocate: boolean;
+}
+
 export interface NatalViewModel {
   readonly realmName: string;
   readonly cycleBadge: string | null;
@@ -56,12 +77,21 @@ export interface NatalViewModel {
   readonly progressPct: number;
   readonly spiritStones: number;
   readonly reforgeStones: number;
+  readonly reforgePity: ReforgePityStatus;
+  readonly collectionOwned: number;
+  readonly collectionTotal: number;
   readonly ctaMode: NatalCtaMode;
   readonly barrierRemaining: number;
   readonly shieldCooldownSec: number;
   readonly shieldActiveSec: number;
   readonly injuryRemainingSec: number;
   readonly tribulationRemainingSec: number;
+  readonly activeResonances: readonly ArtifactResonance[];
+  readonly activeEncounter: ActiveEncounter | null;
+  readonly encounterRemainingSec: number;
+  readonly availableTalentPoints: number;
+  readonly earnedTalentPoints: number;
+  readonly talents: readonly DaoTalentView[];
   readonly slots: readonly ArtifactSlotView[];
 }
 
@@ -131,11 +161,20 @@ export function formatSubstat(sub: ArtifactSubstat): string {
   return `${SUBSTAT_LABELS[sub.kind]} +${pct}%`;
 }
 
+/** WCAG AA (>= 4.5:1) rarity accent tokens for both dark and light CavePanel surfaces. */
 export function getRarityAccent(rarity: Rarity, isLight: boolean): string {
-  if (rarity === "legendary") return isLight ? "#b46b14" : "#e5b85c";
+  if (rarity === "legendary") return isLight ? "#94540c" : "#e5b85c";
   if (rarity === "epic") return isLight ? "#7a44a8" : "#b88be6";
   if (rarity === "rare") return isLight ? "#226c8c" : "#6ab7d6";
-  return isLight ? "#6b665d" : "#8b929e";
+  return isLight ? "#595349" : "#9ea4b0";
+}
+
+/** Concise rarity delta tag comparing a candidate artifact against the currently equipped one. */
+export function describeRarityComparison(equippedRarity: Rarity, candidateRarity: Rarity): string {
+  const diff = RARITY_ORDER[candidateRarity] - RARITY_ORDER[equippedRarity];
+  if (diff > 0) return "品质更高";
+  if (diff < 0) return "品质较低";
+  return "同阶备选";
 }
 
 function buildSlotView(game: GameState, slot: ArtifactSlot): ArtifactSlotView {
@@ -154,6 +193,8 @@ function buildSlotView(game: GameState, slot: ArtifactSlot): ArtifactSlotView {
       rarity: def.rarity,
       rarityLabel: RARITY_LABELS[def.rarity],
       summary: def.summary,
+      substatLabels: (game.ownedArtifacts[def.id]?.substats ?? []).map(formatSubstat),
+      isEquipped: def.id === equippedId,
     }));
 
   const substatCount = SUBSTAT_COUNT_BY_RARITY[rarity];
@@ -204,6 +245,26 @@ export function buildNatalViewModel(game: GameState): NatalViewModel {
     buildSlotView(game, "pendant"),
   ];
 
+  const availableTalentPoints = getAvailableTalentPoints(game);
+  const earnedTalentPoints = getEarnedTalentPoints(game.reincarnationCycle);
+  const talents: readonly DaoTalentView[] = DAO_TALENT_DEFINITIONS.map((def) => {
+    const rank = game.talents[def.id];
+    return {
+      id: def.id,
+      name: def.name,
+      rank,
+      maxRank: def.maxRank,
+      summary: def.summary,
+      canAllocate: availableTalentPoints > 0 && rank < def.maxRank,
+    };
+  });
+
+  const activeEncounter = game.activeEncounter;
+  const encounterRemainingSec =
+    activeEncounter !== null
+      ? Math.max(0, Math.ceil((activeEncounter.expiresAtMs - game.lastTickMs) / 1000))
+      : 0;
+
   const trib = game.tribulation;
   return {
     realmName: stage.name,
@@ -213,6 +274,9 @@ export function buildNatalViewModel(game: GameState): NatalViewModel {
     progressPct,
     spiritStones: Math.floor(game.spiritStones),
     reforgeStones: Math.floor(game.reforgeStones),
+    reforgePity: getReforgePityStatus(game),
+    collectionOwned: Object.keys(game.ownedArtifacts).length,
+    collectionTotal: ARTIFACTS.length,
     ctaMode,
     barrierRemaining: trib !== null ? Math.max(0, Math.round(trib.currentBarrier)) : 0,
     shieldCooldownSec: Math.ceil(game.shieldCooldownSec),
@@ -220,6 +284,12 @@ export function buildNatalViewModel(game: GameState): NatalViewModel {
     injuryRemainingSec: Math.ceil(game.injuryRemainingSec),
     tribulationRemainingSec:
       trib !== null ? Math.ceil(Math.max(0, trib.durationSec - trib.elapsedSec)) : 0,
+    activeResonances: computeArtifactResonances(game.equipped),
+    activeEncounter,
+    encounterRemainingSec,
+    availableTalentPoints,
+    earnedTalentPoints,
+    talents,
     slots,
   };
 }

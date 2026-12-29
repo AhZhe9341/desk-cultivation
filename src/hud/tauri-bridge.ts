@@ -25,13 +25,14 @@ import {
   CMD_UPDATE_BOSS_SHORTCUT,
   EVENT_INPUT_PULSE_BATCH,
   EVENT_INPUT_PULSE_STATUS,
+  EVENT_OVERLAY_CYCLE_DISGUISE,
   EVENT_OVERLAY_PANEL_VISIBILITY,
   EVENT_OVERLAY_VISIBILITY,
   parseListenerStatus,
   parseOverlayVisibility,
   parsePanelVisibility,
 } from "../shared/ipc-contracts";
-import { DEFAULT_BOSS_SHORTCUT } from "./preferences";
+import { DEFAULT_BOSS_SHORTCUT, getNextDisguiseCyclePatch } from "./preferences";
 import type { HudRuntimeCallbacks } from "./runtime";
 import { HudRuntime } from "./runtime";
 import type { KeyValueStore, SaveEnvelopeCodec } from "./save-adapter";
@@ -202,6 +203,16 @@ export function createHudHost(callbacks: HudRuntimeCallbacks): HudHostHandle {
         if (parsed !== null) runtime.setPanelOpen(parsed.visible);
       });
       cleanups.push(unlistenPanelVis);
+
+      const unlistenCycleDisguise = await listen<unknown>(EVENT_OVERLAY_CYCLE_DISGUISE, () => {
+        const nextPatch = getNextDisguiseCyclePatch(runtime.getSnapshot().preferences);
+        reqSeq += 1;
+        void processPanelCommand({
+          requestId: `tray-disguise-${reqSeq}`,
+          command: { type: "UPDATE_PREFERENCES", patch: nextPatch },
+        });
+      });
+      cleanups.push(unlistenCycleDisguise);
 
       const unlistenCmd = await listen<unknown>(EVENT_PANEL_COMMAND, (ev) => {
         const parsed = parsePanelCommandEnvelope(ev.payload);

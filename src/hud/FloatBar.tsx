@@ -6,6 +6,7 @@ import type { ListenerStatus, LogicalRect } from "../shared/ipc-contracts";
 import { DisguiseSkin } from "./DisguiseSkin";
 import { formatHudSubline, formatShortRealm } from "./format";
 import { CaveIcon, ClickThroughIcon, DisguiseIcon, SoundIcon } from "./HudIcons";
+import { DISGUISE_SKINS } from "./preferences";
 import type { TargetFps } from "./runtime";
 import { SpriteCanvas } from "./SpriteCanvas";
 
@@ -114,7 +115,12 @@ export function FloatBar(props: FloatBarProps) {
 
   const stage = getCurrentStage(game);
   const realmShort = formatShortRealm(stage.name, game.isAscensionReady);
-  const subline = props.showFirstLaunchHint ? "敲字即纳气 · 悬停打开洞府" : formatHudSubline(game);
+  const subline = props.showFirstLaunchHint
+    ? "敲字即纳气 · 悬停打开洞府"
+    : formatHudSubline(game, hovered);
+
+  const skinLabel =
+    DISGUISE_SKINS.find((item) => item.id === preferences.disguiseSkin)?.label ?? "监控条";
 
   const tribulationRatio =
     game.tribulation !== null
@@ -149,7 +155,7 @@ export function FloatBar(props: FloatBarProps) {
     game.tribulation !== null
       ? game.shieldCooldownSec > 0
         ? `法宝盾冷却中 (${Math.ceil(game.shieldCooldownSec)}s)`
-        : "点击开启法宝盾 (-35% 劫雷)"
+        : "点击开启法宝盾（减免劫雷伤害）"
       : canRetry
         ? "点击重新渡劫"
         : `${stage.name} · 拖拽可移动`;
@@ -161,12 +167,11 @@ export function FloatBar(props: FloatBarProps) {
     display: "inline-flex",
     alignItems: "center",
     justifyContent: "center",
-    border: active ? "1px solid rgba(100, 194, 166, 0.75)" : "1px solid rgba(244, 239, 230, 0.18)",
+    border: active ? "1px solid rgba(100, 194, 166, 0.8)" : "1px solid rgba(244, 239, 230, 0.22)",
     borderRadius: "5px",
-    background: active ? "rgba(53, 93, 82, 0.92)" : "rgba(32, 36, 44, 0.9)",
+    background: active ? "rgba(53, 93, 82, 0.94)" : "rgba(32, 36, 44, 0.94)",
     color: active ? "#aef0da" : "#ece7dc",
     cursor: "pointer",
-    transition: "background 120ms ease, border-color 120ms ease",
   });
 
   return (
@@ -184,6 +189,7 @@ export function FloatBar(props: FloatBarProps) {
       <div ref={capsuleRef} style={{ display: "inline-flex" }}>
         {preferences.isDisguised ? (
           <DisguiseSkin
+            skin={preferences.disguiseSkin}
             opacity={preferences.opacity}
             recentPulses={props.recentPulses}
             tribulationProgressRatio={tribulationRatio}
@@ -207,15 +213,18 @@ export function FloatBar(props: FloatBarProps) {
               background: `rgba(22, 25, 30, ${preferences.opacity})`,
               border:
                 game.tribulation !== null
-                  ? "1px solid rgba(224, 130, 86, 0.65)"
-                  : "1px solid rgba(114, 189, 163, 0.42)",
+                  ? "1px solid rgba(224, 130, 86, 0.68)"
+                  : game.activeEncounter !== null
+                    ? "1px solid rgba(226, 170, 84, 0.65)"
+                    : "1px solid rgba(114, 189, 163, 0.44)",
               color: "#f4efe6",
               display: "flex",
               alignItems: "center",
               gap: "8px",
-              padding: "0 10px 0 6px",
+              padding: hovered ? "0 104px 0 6px" : "0 10px 0 6px",
               boxSizing: "border-box",
               cursor: "grab",
+              transition: "padding-right 140ms ease, border-color 140ms ease",
             }}
           >
             {/* 1. 40x40 pixel ink-wash cultivator canvas */}
@@ -282,10 +291,11 @@ export function FloatBar(props: FloatBarProps) {
                   </span>
                 </div>
 
-                {/* 3. Clickable Spirit Orb / Inner Demon (only visible when spawned) */}
-                {game.activeOrb !== null ? (
+                {/* 3. Clickable Spirit Orb / Inner Demon or Encounter cue (hidden while hovering micro-bar) */}
+                {!hovered && game.activeOrb !== null ? (
                   <button
                     type="button"
+                    className="dc-hud-btn"
                     onClick={() => {
                       if (game.activeOrb !== null) {
                         props.onClickOrb(game.activeOrb.orbId);
@@ -296,6 +306,7 @@ export function FloatBar(props: FloatBarProps) {
                         ? "拾取灵珠 (+灵气 +灵石)"
                         : "点破心魔 (+灵气 +灵石)"
                     }
+                    aria-label={game.activeOrb.kind === "spirit_orb" ? "拾取灵珠" : "点破心魔"}
                     style={{
                       border: "none",
                       borderRadius: "999px",
@@ -305,23 +316,45 @@ export function FloatBar(props: FloatBarProps) {
                       cursor: "pointer",
                       background:
                         game.activeOrb.kind === "spirit_orb"
-                          ? "rgba(100, 194, 166, 0.25)"
-                          : "rgba(208, 92, 76, 0.3)",
+                          ? "rgba(100, 194, 166, 0.28)"
+                          : "rgba(208, 92, 76, 0.34)",
                       color: game.activeOrb.kind === "spirit_orb" ? "#9ef0d6" : "#ffbeb3",
                       flexShrink: 0,
                     }}
                   >
                     {game.activeOrb.kind === "spirit_orb" ? "✦灵珠" : "◈心魔"}
                   </button>
+                ) : !hovered && game.activeEncounter !== null ? (
+                  <button
+                    type="button"
+                    className="dc-hud-btn"
+                    onClick={props.onTogglePanel}
+                    title={`奇遇：${game.activeEncounter.title}（点击打开洞府处置）`}
+                    aria-label={`处置奇遇：${game.activeEncounter.title}`}
+                    style={{
+                      border: "none",
+                      borderRadius: "999px",
+                      padding: "1px 6px",
+                      fontSize: "10px",
+                      fontWeight: 600,
+                      cursor: "pointer",
+                      background: "rgba(226, 170, 84, 0.28)",
+                      color: "#f5d393",
+                      flexShrink: 0,
+                    }}
+                  >
+                    ✦奇遇
+                  </button>
                 ) : null}
               </div>
 
               <span
                 data-tauri-drag-region
+                title={formatHudSubline(game, false)}
                 style={{
                   fontSize: "10px",
                   fontVariantNumeric: "tabular-nums",
-                  color: props.showFirstLaunchHint ? "#9ed8c6" : "#b9b4a8",
+                  color: props.showFirstLaunchHint ? "#9ed8c6" : "#c4bfb3",
                   whiteSpace: "nowrap",
                   overflow: "hidden",
                   textOverflow: "ellipsis",
@@ -341,11 +374,11 @@ export function FloatBar(props: FloatBarProps) {
                 display: "flex",
                 alignItems: "center",
                 gap: "3px",
-                padding: "3px 4px 3px 16px",
+                padding: "3px 4px 3px 14px",
                 borderRadius: "6px",
                 background:
                   "linear-gradient(90deg, rgba(22, 25, 30, 0) 0%, " +
-                  `rgba(22, 25, 30, ${Math.min(1, preferences.opacity + 0.1)}) 18%)`,
+                  `rgba(22, 25, 30, ${Math.min(1, preferences.opacity + 0.12)}) 22%)`,
                 opacity: hovered ? 1 : 0,
                 pointerEvents: hovered ? "auto" : "none",
                 transition: "opacity 140ms ease",
@@ -353,7 +386,8 @@ export function FloatBar(props: FloatBarProps) {
             >
               <button
                 type="button"
-                title="掌中洞府"
+                className="dc-hud-btn"
+                title="打开掌中洞府"
                 aria-label="打开掌中洞府"
                 onClick={props.onTogglePanel}
                 style={microBtnStyle(false)}
@@ -362,8 +396,9 @@ export function FloatBar(props: FloatBarProps) {
               </button>
               <button
                 type="button"
-                title={preferences.isClickThroughLocked ? "已锁定穿透" : "鼠标全穿透锁"}
-                aria-label="切换鼠标穿透"
+                className="dc-hud-btn"
+                title={preferences.isClickThroughLocked ? "已锁定穿透，点击解除" : "锁定鼠标全穿透"}
+                aria-label={preferences.isClickThroughLocked ? "解除鼠标穿透锁" : "锁定鼠标全穿透"}
                 onClick={props.onToggleClickThrough}
                 style={microBtnStyle(preferences.isClickThroughLocked)}
               >
@@ -371,8 +406,9 @@ export function FloatBar(props: FloatBarProps) {
               </button>
               <button
                 type="button"
-                title="一键监控伪装"
-                aria-label="一键伪装"
+                className="dc-hud-btn"
+                title={`一键伪装（${skinLabel}）`}
+                aria-label={`切换伪装模式（当前样式：${skinLabel}）`}
                 onClick={props.onToggleDisguise}
                 style={microBtnStyle(preferences.isDisguised)}
               >
@@ -380,7 +416,14 @@ export function FloatBar(props: FloatBarProps) {
               </button>
               <button
                 type="button"
-                title={preferences.isMuted ? "已静音，点击开启音效" : "点击静音"}
+                className="dc-hud-btn"
+                title={
+                  preferences.isMuted
+                    ? "已静音，点击开启音效"
+                    : preferences.sfxKeyEventsOnly
+                      ? "仅关键事件音效，点击静音"
+                      : "音效开启，点击静音"
+                }
                 aria-label={preferences.isMuted ? "开启音效" : "静音"}
                 onClick={props.onToggleMute}
                 style={microBtnStyle(!preferences.isMuted)}

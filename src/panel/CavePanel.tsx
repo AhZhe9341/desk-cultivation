@@ -14,6 +14,7 @@ import { PANEL_TABS } from "./view-model";
 export function CavePanel() {
   const theme = usePanelTheme();
   const bridgeRef = useRef<PanelBridgeClient | null>(null);
+  const tabRefs = useRef<Partial<Record<PanelTabId, HTMLButtonElement | null>>>({});
   const [snapshot, setSnapshot] = useState<AppSnapshot | null>(null);
   const [activeTab, setActiveTab] = useState<PanelTabId>("natal");
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
@@ -62,6 +63,9 @@ export function CavePanel() {
         const nextTab = PANEL_TABS[nextIdx];
         if (nextTab !== undefined) {
           setActiveTab(nextTab.id);
+          if (target instanceof HTMLElement && target.getAttribute("role") === "tab") {
+            tabRefs.current[nextTab.id]?.focus();
+          }
         }
       }
     };
@@ -151,10 +155,16 @@ export function CavePanel() {
               return (
                 <button
                   key={tab.id}
+                  id={`tab-${tab.id}`}
+                  ref={(el) => {
+                    tabRefs.current[tab.id] = el;
+                  }}
                   type="button"
                   className="dc-tab"
                   role="tab"
                   aria-selected={selected}
+                  aria-controls={`panel-${tab.id}`}
+                  tabIndex={selected ? 0 : -1}
                   onClick={() => setActiveTab(tab.id)}
                   style={{
                     border: "none",
@@ -212,7 +222,7 @@ export function CavePanel() {
           boxSizing: "border-box",
         }}
       >
-        <div role="tabpanel">
+        <div id={`panel-${activeTab}`} role="tabpanel" aria-labelledby={`tab-${activeTab}`}>
           {snapshot === null ? (
             <div
               style={{

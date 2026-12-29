@@ -21,6 +21,9 @@ export function MeritTab(props: MeritTabProps) {
   const [notice, setNotice] = useState<string | null>(null);
   const [zoomOpen, setZoomOpen] = useState(false);
   const closePreviewRef = useRef<HTMLButtonElement | null>(null);
+  const zoomTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const zoomDialogRef = useRef<HTMLDivElement | null>(null);
+  const wasZoomOpenRef = useRef(false);
 
   const model = useMemo(
     () => buildMeritCardModel(buildMeritCardInputFromState(props.game)),
@@ -39,12 +42,35 @@ export function MeritTab(props: MeritTabProps) {
   }, [notice]);
 
   useEffect(() => {
-    if (!zoomOpen) return;
+    if (!zoomOpen) {
+      if (wasZoomOpenRef.current) {
+        wasZoomOpenRef.current = false;
+        zoomTriggerRef.current?.focus();
+      }
+      return;
+    }
+    wasZoomOpenRef.current = true;
     closePreviewRef.current?.focus();
     const onKeyCapture = (ev: KeyboardEvent) => {
       if (ev.key === "Escape") {
         ev.preventDefault();
         setZoomOpen(false);
+        return;
+      }
+      if (ev.key === "Tab" && zoomDialogRef.current !== null) {
+        const focusables = Array.from(
+          zoomDialogRef.current.querySelectorAll<HTMLElement>("button:not(:disabled)"),
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (ev.shiftKey && document.activeElement === first) {
+          ev.preventDefault();
+          last?.focus();
+        } else if (!ev.shiftKey && document.activeElement === last) {
+          ev.preventDefault();
+          first?.focus();
+        }
       }
     };
     globalThis.addEventListener("keydown", onKeyCapture, true);
@@ -112,6 +138,7 @@ export function MeritTab(props: MeritTabProps) {
 
         {previewUrl !== null ? (
           <button
+            ref={zoomTriggerRef}
             type="button"
             className="dc-btn"
             title="点击放大预览战报"
@@ -167,7 +194,7 @@ export function MeritTab(props: MeritTabProps) {
             border: "none",
             borderRadius: "6px",
             background: props.theme.accent,
-            color: "#ffffff",
+            color: props.theme.accentText,
             fontSize: "11.5px",
             fontWeight: 600,
             padding: "6px 10px",
@@ -211,6 +238,7 @@ export function MeritTab(props: MeritTabProps) {
 
       {zoomOpen && previewUrl !== null ? (
         <div
+          ref={zoomDialogRef}
           role="dialog"
           aria-modal="true"
           aria-label="战报高清预览"
@@ -248,7 +276,7 @@ export function MeritTab(props: MeritTabProps) {
                 border: "none",
                 borderRadius: "5px",
                 background: props.theme.accent,
-                color: "#ffffff",
+                color: props.theme.accentText,
                 fontSize: "11px",
                 fontWeight: 600,
                 padding: "5px 10px",

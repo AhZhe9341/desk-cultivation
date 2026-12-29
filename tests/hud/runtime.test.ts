@@ -7,7 +7,11 @@ import {
   OFFLINE_QI_MULTIPLIER,
 } from "../../src/core/constants";
 import type { EngineResult, GameState, SaveEnvelopeV1 } from "../../src/core/types";
-import { DEFAULT_HUD_PREFERENCES, sanitizeHudPreferences } from "../../src/hud/preferences";
+import {
+  DEFAULT_HUD_PREFERENCES,
+  getNextDisguiseCyclePatch,
+  sanitizeHudPreferences,
+} from "../../src/hud/preferences";
 import {
   FPS_ACTIVE,
   FPS_HIDDEN,
@@ -289,10 +293,50 @@ describe("HudRuntime cold-start, backup recovery, throttling, and panel bridge",
     });
     expect(parsePanelCommandAck({ requestId: "r1", ok: "yes" })).toBeNull();
 
-    expect(sanitizeHudPreferences({ opacity: 0.2, volume: -1, bossShortcut: "  " })).toEqual({
+    expect(
+      sanitizeHudPreferences({
+        opacity: 0.2,
+        volume: -1,
+        bossShortcut: "  ",
+        disguiseSkin: "ide",
+        sfxKeyEventsOnly: true,
+      }),
+    ).toEqual({
       ...DEFAULT_HUD_PREFERENCES,
       opacity: 0.35,
       volume: 0,
+      disguiseSkin: "ide",
+      sfxKeyEventsOnly: true,
     });
+
+    expect(sanitizeHudPreferences({ disguiseSkin: "invalid_skin" })).toEqual(
+      DEFAULT_HUD_PREFERENCES,
+    );
+
+    expect(getNextDisguiseCyclePatch(DEFAULT_HUD_PREFERENCES)).toEqual({
+      isDisguised: true,
+      disguiseSkin: "monitor",
+    });
+    expect(
+      getNextDisguiseCyclePatch({
+        ...DEFAULT_HUD_PREFERENCES,
+        isDisguised: true,
+        disguiseSkin: "monitor",
+      }),
+    ).toEqual({ isDisguised: true, disguiseSkin: "ide" });
+    expect(
+      getNextDisguiseCyclePatch({
+        ...DEFAULT_HUD_PREFERENCES,
+        isDisguised: true,
+        disguiseSkin: "ide",
+      }),
+    ).toEqual({ isDisguised: true, disguiseSkin: "terminal" });
+    expect(
+      getNextDisguiseCyclePatch({
+        ...DEFAULT_HUD_PREFERENCES,
+        isDisguised: true,
+        disguiseSkin: "terminal",
+      }),
+    ).toEqual({ isDisguised: false, disguiseSkin: "monitor" });
   });
 });

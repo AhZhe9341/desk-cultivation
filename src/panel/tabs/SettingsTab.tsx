@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import type { AppSnapshot, HudPreferences } from "../../shared/bridge-contracts";
+import { DISGUISE_SKINS } from "../../hud/preferences";
+import type { AppSnapshot, DisguiseSkinId, HudPreferences } from "../../shared/bridge-contracts";
 import type { ShortcutUpdateOutcome } from "../panel-bridge";
 import type { PanelTheme } from "../theme";
 import {
@@ -116,6 +117,31 @@ export function SettingsTab(props: SettingsTabProps) {
         </div>
 
         <div style={rowStyle}>
+          <label htmlFor="disguise-skin-select">伪装样式</label>
+          <select
+            id="disguise-skin-select"
+            value={preferences.disguiseSkin}
+            onChange={(ev) =>
+              props.onUpdatePreferences({ disguiseSkin: ev.target.value as DisguiseSkinId })
+            }
+            style={{
+              background: props.theme.surfaceAlt,
+              color: props.theme.text,
+              border: `1px solid ${props.theme.border}`,
+              borderRadius: "4px",
+              fontSize: "10.5px",
+              padding: "2px 6px",
+            }}
+          >
+            {DISGUISE_SKINS.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div style={rowStyle}>
           <label htmlFor="hud-opacity-range" style={{ fontVariantNumeric: "tabular-nums" }}>
             透明度 ({Math.round(preferences.opacity * 100)}%)
           </label>
@@ -174,7 +200,13 @@ export function SettingsTab(props: SettingsTabProps) {
           </div>
         </div>
         {shortcutFeedback !== null ? (
-          <div style={{ fontSize: "10px", color: props.theme.warn }}>{shortcutFeedback}</div>
+          <div
+            role="status"
+            aria-live="polite"
+            style={{ fontSize: "10px", color: props.theme.warn }}
+          >
+            {shortcutFeedback}
+          </div>
         ) : null}
       </div>
 
@@ -190,33 +222,54 @@ export function SettingsTab(props: SettingsTabProps) {
         }}
       >
         <div style={rowStyle}>
-          <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
             <button
               type="button"
               className="dc-btn"
               onClick={() => props.onUpdatePreferences({ isMuted: !preferences.isMuted })}
               style={pillBtnStyle(!preferences.isMuted)}
             >
-              {preferences.isMuted ? "已静音" : "音效开启"}
+              {preferences.isMuted ? "已静音" : "音效开"}
             </button>
+            <button
+              type="button"
+              className="dc-btn"
+              disabled={preferences.isMuted}
+              title="静音日常木鱼敲击，仅保留雷劫、破境、灵珠与奇遇提示音"
+              onClick={() =>
+                props.onUpdatePreferences({ sfxKeyEventsOnly: !preferences.sfxKeyEventsOnly })
+              }
+              style={{
+                ...pillBtnStyle(!preferences.isMuted && preferences.sfxKeyEventsOnly),
+                opacity: preferences.isMuted ? 0.55 : 1,
+                cursor: preferences.isMuted ? "not-allowed" : "pointer",
+              }}
+            >
+              仅关键事件
+            </button>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
             <label
               htmlFor="hud-volume-range"
               style={{ color: props.theme.textMuted, fontVariantNumeric: "tabular-nums" }}
             >
-              音量 {Math.round(preferences.volume * 100)}%
+              {Math.round(preferences.volume * 100)}%
             </label>
+            <input
+              id="hud-volume-range"
+              aria-label="音效音量"
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              disabled={preferences.isMuted}
+              value={Math.round(preferences.volume * 100)}
+              onChange={(ev) =>
+                props.onUpdatePreferences({ volume: Number(ev.target.value) / 100 })
+              }
+              style={{ width: "78px", accentColor: props.theme.accent }}
+            />
           </div>
-          <input
-            id="hud-volume-range"
-            type="range"
-            min={0}
-            max={100}
-            step={5}
-            disabled={preferences.isMuted}
-            value={Math.round(preferences.volume * 100)}
-            onChange={(ev) => props.onUpdatePreferences({ volume: Number(ev.target.value) / 100 })}
-            style={{ width: "108px", accentColor: props.theme.accent }}
-          />
         </div>
 
         <div style={rowStyle}>
@@ -287,7 +340,7 @@ export function SettingsTab(props: SettingsTabProps) {
                   border: "none",
                   borderRadius: "4px",
                   background: props.theme.danger,
-                  color: "#ffffff",
+                  color: props.theme.dangerText,
                   fontSize: "10.5px",
                   padding: "2px 7px",
                   cursor: "pointer",
