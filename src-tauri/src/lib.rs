@@ -39,6 +39,8 @@ pub fn run() {
             overlay::set_auto_hide_fullscreen,
             overlay::get_overlay_status,
             overlay::reset_hud_position,
+            overlay::restore_hud_position,
+            overlay::open_release_url,
             overlay::shortcut::update_boss_shortcut,
             input_pulse::get_listener_status,
             input_pulse::set_listener_paused,

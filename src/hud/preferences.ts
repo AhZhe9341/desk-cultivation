@@ -27,6 +27,7 @@ export const DEFAULT_HUD_PREFERENCES: HudPreferences = {
   isClickThroughLocked: false,
   autoHideFullscreen: true,
   bossShortcut: DEFAULT_BOSS_SHORTCUT,
+  hudPosition: null,
 };
 
 function clamp(value: number, min: number, max: number): number {
@@ -66,6 +67,7 @@ export function mergeHudPreferences(
     isClickThroughLocked: patch.isClickThroughLocked ?? current.isClickThroughLocked,
     autoHideFullscreen: patch.autoHideFullscreen ?? current.autoHideFullscreen,
     bossShortcut: nextShortcut,
+    hudPosition: patch.hudPosition !== undefined ? patch.hudPosition : current.hudPosition,
   };
 }
 

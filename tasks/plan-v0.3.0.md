@@ -15,10 +15,10 @@
 
 ### Batch 2: 桌面端手感（Rust + HUD 视觉反馈）
 
-- [ ] 多屏安全浮窗位置记忆（启动还原 + 断屏自动 `clamp_to_work_area` + 重置位置同步）
-- [ ] 托盘退出前安全落盘（`overlay://request-quit` -> `flushSave()` -> `quit_app`，含超时兜底）
-- [ ] 严格白名单 `open_release_url` 命令，点击更新链接直开系统默认浏览器
-- [ ] `SpriteCanvas` / `FloatBar` 补全剑意、归心、聚气香三类临时 Buff 视觉微光与短标
+- [x] 多屏安全浮窗位置记忆（启动还原 + 断屏自动 `clamp_to_work_area` + 重置位置同步）
+- [x] 托盘退出前安全落盘（`overlay://request-quit` -> `flushSave()` -> `quit_app`，含超时兜底）
+- [x] 严格白名单 `open_release_url` 命令，点击更新链接直开系统默认浏览器
+- [x] `SpriteCanvas` / `FloatBar` 补全剑意、归心、聚气香三类临时 Buff 视觉微光与短标
 
 ### Batch 3: 洞府新交互 + 功德自定义印章 + `v0.3.0` 发版
 

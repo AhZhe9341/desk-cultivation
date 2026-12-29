@@ -2,12 +2,17 @@ import { describe, expect, it } from "vitest";
 import { applyPulseBatch, createInitialState } from "../../src/core";
 import {
   CMD_GET_LISTENER_STATUS,
+  CMD_OPEN_RELEASE_URL,
+  CMD_RESTORE_HUD_POSITION,
   CMD_UPDATE_BOSS_SHORTCUT,
   EVENT_INPUT_PULSE_BATCH,
   EVENT_OVERLAY_CYCLE_DISGUISE,
   EVENT_OVERLAY_PANEL_VISIBILITY,
+  EVENT_OVERLAY_POSITION_CHANGED,
+  EVENT_OVERLAY_REQUEST_QUIT,
   EVENT_OVERLAY_VISIBILITY,
   parseCounterBatch,
+  parseHudPositionPayload,
   parseListenerStatus,
   parseOverlayVisibility,
   parsePanelVisibility,
@@ -130,6 +135,18 @@ describe("ipc-contracts ListenerStatus, OverlayVisibility, and constants", () =>
     expect(parsePanelVisibility({ visible: true })).toEqual({ visible: true });
     expect(parsePanelVisibility({ visible: "yes" })).toBeNull();
     expect(CMD_GET_LISTENER_STATUS).toBe("get_listener_status");
+    expect(EVENT_OVERLAY_POSITION_CHANGED).toBe("overlay://position-changed");
+    expect(EVENT_OVERLAY_REQUEST_QUIT).toBe("overlay://request-quit");
+    expect(CMD_RESTORE_HUD_POSITION).toBe("restore_hud_position");
+    expect(CMD_OPEN_RELEASE_URL).toBe("open_release_url");
     expect(CMD_UPDATE_BOSS_SHORTCUT).toBe("update_boss_shortcut");
+
+    expect(parseHudPositionPayload(null)).toEqual({ valid: true, position: null });
+    expect(parseHudPositionPayload({ x: -1200, y: 300 })).toEqual({
+      valid: true,
+      position: { x: -1200, y: 300 },
+    });
+    expect(parseHudPositionPayload({ x: 1.5, y: 0 })).toEqual({ valid: false });
+    expect(parseHudPositionPayload("bad")).toEqual({ valid: false });
   });
 });

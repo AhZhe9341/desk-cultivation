@@ -10,7 +10,7 @@ import type {
   GameState,
   ShopItemId,
 } from "../core/types";
-import type { ListenerStatus } from "./ipc-contracts";
+import type { HudPosition, ListenerStatus } from "./ipc-contracts";
 
 export const WINDOW_FLOAT_HUD = "float-hud" as const;
 export const WINDOW_CAVE_PANEL = "cave-panel" as const;
@@ -31,6 +31,7 @@ export interface HudPreferences {
   readonly isClickThroughLocked: boolean;
   readonly autoHideFullscreen: boolean;
   readonly bossShortcut: string;
+  readonly hudPosition: HudPosition | null;
 }
 
 /** Read-only projection pushed from `float-hud` (SSOT) to `cave-panel`. */
@@ -170,6 +171,7 @@ export function parseHudPreferencesPatch(raw: unknown): Partial<HudPreferences> 
     isClickThroughLocked?: boolean;
     autoHideFullscreen?: boolean;
     bossShortcut?: string;
+    hudPosition?: HudPosition | null;
   } = {};
 
   if (raw.isMuted !== undefined) {
@@ -209,6 +211,21 @@ export function parseHudPreferencesPatch(raw: unknown): Partial<HudPreferences> 
   if (raw.bossShortcut !== undefined) {
     if (typeof raw.bossShortcut !== "string") return null;
     patch.bossShortcut = raw.bossShortcut;
+  }
+  if (raw.hudPosition !== undefined) {
+    if (raw.hudPosition === null) {
+      patch.hudPosition = null;
+    } else if (
+      isRecord(raw.hudPosition) &&
+      typeof raw.hudPosition.x === "number" &&
+      Number.isSafeInteger(raw.hudPosition.x) &&
+      typeof raw.hudPosition.y === "number" &&
+      Number.isSafeInteger(raw.hudPosition.y)
+    ) {
+      patch.hudPosition = { x: raw.hudPosition.x, y: raw.hudPosition.y };
+    } else {
+      return null;
+    }
   }
 
   return patch;

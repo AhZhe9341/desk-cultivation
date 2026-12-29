@@ -21,6 +21,12 @@ const SHORT_REALM_MAP: Readonly<Record<string, string>> = {
   金丹圆满: "金丹·圆",
 };
 
+export interface ActiveBuffBadge {
+  readonly label: string;
+  readonly title: string;
+  readonly tone: "sword" | "focus" | "incense";
+}
+
 export interface DisguiseMetrics {
   readonly cpuPct: number;
   readonly ramPct: number;
@@ -68,6 +74,32 @@ export function formatCountdownSec(seconds: number): string {
   const mins = Math.floor(whole / 60);
   const secs = String(whole % 60).padStart(2, "0");
   return `${mins}:${secs}`;
+}
+
+/** Derive the highest-priority temporary buff micro-badge for the HUD capsule. */
+export function formatActiveBuffBadge(game: GameState): ActiveBuffBadge | null {
+  if (game.swordIntentRemainingSec > 0) {
+    return {
+      label: "剑意",
+      title: `疾风剑意：击键灵气 +35%（剩余 ${formatCountdownSec(game.swordIntentRemainingSec)}）`,
+      tone: "sword",
+    };
+  }
+  if (game.returnFocusRemainingSec > 0) {
+    return {
+      label: "归心",
+      title: `归心专注：主动灵气 +35%（剩余 ${formatCountdownSec(game.returnFocusRemainingSec)}）`,
+      tone: "focus",
+    };
+  }
+  if (game.incenseRemainingSec > 0) {
+    return {
+      label: "聚香",
+      title: `凝神聚气香：全局灵气 +25%（剩余 ${formatCountdownSec(game.incenseRemainingSec)}）`,
+      tone: "incense",
+    };
+  }
+  return null;
 }
 
 /** Derive compact secondary status line for the cultivator HUD capsule. */
