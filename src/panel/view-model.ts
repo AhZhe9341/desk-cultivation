@@ -1,11 +1,20 @@
+import { ACHIEVEMENT_DEFINITIONS } from "../core/achievements";
 import type { ReforgePityStatus } from "../core/artifacts";
-import { computeArtifactResonances, getReforgePityStatus } from "../core/artifacts";
+import {
+  ARTIFACT_RESONANCE_DEFINITIONS,
+  computeArtifactResonances,
+  getReforgePityStatus,
+} from "../core/artifacts";
 import {
   ARTIFACTS,
   ARTIFACTS_BY_ID,
+  LOCKED_REROLL_SPIRIT_STONE_COST,
+  MAX_INCENSE_DURATION_SEC,
+  MAX_WARD_TALISMANS,
   REROLL_STONE_COST,
   SUBSTAT_COUNT_BY_RARITY,
 } from "../core/constants";
+import { SHOP_ITEMS } from "../core/shop";
 import {
   DAO_TALENT_DEFINITIONS,
   getAvailableTalentPoints,
@@ -13,14 +22,17 @@ import {
 } from "../core/talents";
 import { getCurrentStage } from "../core/tribulation";
 import type {
+  AchievementId,
   ActiveEncounter,
   ArtifactId,
   ArtifactResonance,
+  ArtifactResonanceId,
   ArtifactSlot,
   ArtifactSubstat,
   DaoTalentId,
   GameState,
   Rarity,
+  ShopItemId,
   SubstatKind,
 } from "../core/types";
 import type { ListenerStatus } from "../shared/ipc-contracts";
@@ -35,6 +47,12 @@ export const PANEL_TABS: readonly { readonly id: PanelTabId; readonly label: str
 
 export type NatalCtaMode =
   "tribulation" | "injured" | "retry_ready" | "ascension_ready" | "cultivating";
+
+export interface ArtifactSubstatView {
+  readonly index: 0 | 1;
+  readonly kind: SubstatKind;
+  readonly label: string;
+}
 
 export interface ArtifactOptionView {
   readonly id: ArtifactId;
@@ -54,7 +72,9 @@ export interface ArtifactSlotView {
   readonly rarity: Rarity;
   readonly rarityLabel: string;
   readonly summary: string;
+  readonly substats: readonly ArtifactSubstatView[];
   readonly substatLabels: readonly string[];
+  readonly canLockSubstat: boolean;
   readonly canReroll: boolean;
   readonly rerollDisabledReason: string | null;
   readonly ownedOptions: readonly ArtifactOptionView[];
@@ -69,6 +89,51 @@ export interface DaoTalentView {
   readonly canAllocate: boolean;
 }
 
+export interface ShopItemView {
+  readonly id: ShopItemId;
+  readonly name: string;
+  readonly costSpiritStones: number;
+  readonly summary: string;
+  readonly canBuy: boolean;
+  readonly disabledReason: string | null;
+}
+
+export interface CodexEntryView {
+  readonly id: ArtifactId;
+  readonly name: string;
+  readonly slot: ArtifactSlot;
+  readonly slotLabel: string;
+  readonly rarity: Rarity;
+  readonly rarityLabel: string;
+  readonly summary: string;
+  readonly owned: boolean;
+  readonly equipped: boolean;
+}
+
+export interface ResonanceRecipeView {
+  readonly id: ArtifactResonanceId;
+  readonly name: string;
+  readonly condition: string;
+  readonly summary: string;
+  readonly active: boolean;
+}
+
+export interface AchievementSealView {
+  readonly id: AchievementId;
+  readonly name: string;
+  readonly condition: string;
+  readonly sealText: string;
+  readonly unlocked: boolean;
+  readonly selected: boolean;
+}
+
+export interface AchievementsViewModel {
+  readonly unlockedCount: number;
+  readonly totalCount: number;
+  readonly selectedSealId: AchievementId | null;
+  readonly items: readonly AchievementSealView[];
+}
+
 export interface NatalViewModel {
   readonly realmName: string;
   readonly cycleBadge: string | null;
@@ -77,6 +142,9 @@ export interface NatalViewModel {
   readonly progressPct: number;
   readonly spiritStones: number;
   readonly reforgeStones: number;
+  readonly wardTalismans: number;
+  readonly incenseRemainingSec: number;
+  readonly lockedRerollSpiritStoneCost: number;
   readonly reforgePity: ReforgePityStatus;
   readonly collectionOwned: number;
   readonly collectionTotal: number;
@@ -87,6 +155,9 @@ export interface NatalViewModel {
   readonly injuryRemainingSec: number;
   readonly tribulationRemainingSec: number;
   readonly activeResonances: readonly ArtifactResonance[];
+  readonly resonanceRecipes: readonly ResonanceRecipeView[];
+  readonly codexEntries: readonly CodexEntryView[];
+  readonly shopItems: readonly ShopItemView[];
   readonly activeEncounter: ActiveEncounter | null;
   readonly encounterRemainingSec: number;
   readonly availableTalentPoints: number;
@@ -197,6 +268,13 @@ function buildSlotView(game: GameState, slot: ArtifactSlot): ArtifactSlotView {
       isEquipped: def.id === equippedId,
     }));
 
+  const rawSubstats = ownedRecord?.substats ?? [];
+  const substats: ArtifactSubstatView[] = rawSubstats.slice(0, 2).map((sub, i) => ({
+    index: i === 0 ? 0 : 1,
+    kind: sub.kind,
+    label: formatSubstat(sub),
+  }));
+
   const substatCount = SUBSTAT_COUNT_BY_RARITY[rarity];
   let canReroll = true;
   let rerollDisabledReason: string | null = null;
@@ -216,10 +294,55 @@ function buildSlotView(game: GameState, slot: ArtifactSlot): ArtifactSlotView {
     rarity,
     rarityLabel: RARITY_LABELS[rarity],
     summary: equippedDef?.summary ?? "",
-    substatLabels: (ownedRecord?.substats ?? []).map(formatSubstat),
+    substats,
+    substatLabels: substats.map((item) => item.label),
+    canLockSubstat: substats.length >= 2,
     canReroll,
     rerollDisabledReason,
     ownedOptions,
+  };
+}
+
+function buildShopItemsView(game: GameState): readonly ShopItemView[] {
+  return SHOP_ITEMS.map((item) => {
+    let disabledReason: string | null = null;
+    if (item.id === "ward_talisman" && game.wardTalismans >= MAX_WARD_TALISMANS) {
+      disabledReason = `护劫灵符已满（${MAX_WARD_TALISMANS} 张）`;
+    } else if (
+      item.id === "incense_stick" &&
+      game.incenseRemainingSec >= MAX_INCENSE_DURATION_SEC
+    ) {
+      disabledReason = "聚气香时长已达上限";
+    } else if (game.spiritStones < item.costSpiritStones) {
+      disabledReason = `灵石不足（需 ${item.costSpiritStones}）`;
+    }
+    return {
+      id: item.id,
+      name: item.name,
+      costSpiritStones: item.costSpiritStones,
+      summary: item.summary,
+      canBuy: disabledReason === null,
+      disabledReason,
+    };
+  });
+}
+
+/** Project read-only `GameState` into `MeritTab` achievements & custom seal selector data. */
+export function buildAchievementsViewModel(game: GameState): AchievementsViewModel {
+  const unlockedSet = new Set<AchievementId>(game.unlockedAchievements);
+  const items: AchievementSealView[] = ACHIEVEMENT_DEFINITIONS.map((def) => ({
+    id: def.id,
+    name: def.name,
+    condition: def.condition,
+    sealText: def.sealText,
+    unlocked: unlockedSet.has(def.id),
+    selected: game.selectedSealId === def.id && unlockedSet.has(def.id),
+  }));
+  return {
+    unlockedCount: items.filter((item) => item.unlocked).length,
+    totalCount: items.length,
+    selectedSealId: game.selectedSealId,
+    items,
   };
 }
 
@@ -259,6 +382,33 @@ export function buildNatalViewModel(game: GameState): NatalViewModel {
     };
   });
 
+  const activeResonances = computeArtifactResonances(game.equipped);
+  const activeResonanceIds = new Set<ArtifactResonanceId>(activeResonances.map((r) => r.id));
+  const resonanceRecipes: ResonanceRecipeView[] = ARTIFACT_RESONANCE_DEFINITIONS.map((def) => ({
+    id: def.id,
+    name: def.name,
+    condition: def.condition,
+    summary: def.summary,
+    active: activeResonanceIds.has(def.id),
+  }));
+
+  const equippedIds = new Set<ArtifactId>([
+    game.equipped.sword,
+    game.equipped.jade,
+    game.equipped.pendant,
+  ]);
+  const codexEntries: CodexEntryView[] = ARTIFACTS.map((def) => ({
+    id: def.id,
+    name: def.name,
+    slot: def.slot,
+    slotLabel: SLOT_LABELS[def.slot],
+    rarity: def.rarity,
+    rarityLabel: RARITY_LABELS[def.rarity],
+    summary: def.summary,
+    owned: Object.hasOwn(game.ownedArtifacts, def.id),
+    equipped: equippedIds.has(def.id),
+  }));
+
   const activeEncounter = game.activeEncounter;
   const encounterRemainingSec =
     activeEncounter !== null
@@ -274,6 +424,9 @@ export function buildNatalViewModel(game: GameState): NatalViewModel {
     progressPct,
     spiritStones: Math.floor(game.spiritStones),
     reforgeStones: Math.floor(game.reforgeStones),
+    wardTalismans: game.wardTalismans,
+    incenseRemainingSec: Math.ceil(game.incenseRemainingSec),
+    lockedRerollSpiritStoneCost: LOCKED_REROLL_SPIRIT_STONE_COST,
     reforgePity: getReforgePityStatus(game),
     collectionOwned: Object.keys(game.ownedArtifacts).length,
     collectionTotal: ARTIFACTS.length,
@@ -284,7 +437,10 @@ export function buildNatalViewModel(game: GameState): NatalViewModel {
     injuryRemainingSec: Math.ceil(game.injuryRemainingSec),
     tribulationRemainingSec:
       trib !== null ? Math.ceil(Math.max(0, trib.durationSec - trib.elapsedSec)) : 0,
-    activeResonances: computeArtifactResonances(game.equipped),
+    activeResonances,
+    resonanceRecipes,
+    codexEntries,
+    shopItems: buildShopItemsView(game),
     activeEncounter,
     encounterRemainingSec,
     availableTalentPoints,

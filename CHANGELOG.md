@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-29
+
+### Added
+
+- **Spirit Stone Market (`src/core/shop.ts`, `src/panel/tabs/NatalTab.tsx`)**: Closed the Spirit Stone economy loop with 3 consumables — **重铸石** (80 stones), **护劫灵符** (120 stones, up to 3 held, auto-consumed on next tribulation for +25% starting barrier), and **凝神聚气香** (150 stones, +25% global Qi for 10m, stackable up to 30m).
+- **Substat Locking, Artifact Codex & Resonance Recipes (`src/core/artifacts.ts`, `src/panel/tabs/NatalTab.tsx`)**: Added single-substat locking (+60 Spirit Stones) when rerolling 2-substat epic/legendary artifacts, plus a collapsible 15-artifact Codex and 4-resonance recipe guide inside the Natal tab.
+- **Achievements & Custom Cinnabar Seals (`src/core/achievements.ts`, `src/share/layout.ts`, `src/panel/tabs/MeritTab.tsx`)**: Added 8 monotonic achievements unlocking selectable 4-character cinnabar seals rendered directly on the `480 × 640` merit card PNG.
+- **Multi-Monitor HUD Position Memory & Graceful Tray Quit (`src-tauri/src/overlay`)**: Persisted settled HUD coordinates in `save.json` with safe multi-monitor restoration (`resolve_restored_hud_position` clamping back onto the primary display if a monitor is unplugged), and updated tray quit to request `flushSave()` before exiting (with a 1.5s watchdog fallback).
+- **Allowlisted Browser Release Opener (`src-tauri/src/overlay/mod.rs`, `src/panel/tabs/SettingsTab.tsx`)**: Added `open_release_url` restricted strictly to this repository's GitHub Releases URLs so update prompts open directly in the system default browser.
+- **Temporary Buff Visual Cues (`src/hud/SpriteCanvas.tsx`, `src/hud/FloatBar.tsx`)**: Added subtle pixel visual cues and micro-badges (`剑意` / `归心` / `聚香`) for active temporary buffs.
+
+### Changed
+
+- **Engineering & CI Hardening (`.github/workflows/ci.yml`, `package.json`, `vite.config.ts`)**: Added `cargo audit` to Windows CI, removed unused `@tauri-apps/plugin-window-state`, enabled Vitest `isolate: false` for faster test startup, and raised `src/core/validation.ts` coverage above 91%.
+- **Backward-Compatible Save Migration (`src/core/validation.ts`)**: Verified `v0.1.x` and `v0.2.0` saves automatically backfill new `v0.3.0` fields without losing progress.
+
 ## [0.2.0] - 2026-12-29
 
 ### Added

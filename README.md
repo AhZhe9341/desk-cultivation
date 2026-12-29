@@ -1,6 +1,6 @@
 # 工位飞升录 (DeskCultivation)
 
-一款桌面原生（Tauri v2 + Rust + React）的只读键鼠脉冲修仙浮窗。应用常驻屏幕边缘（`280 × 56 px` 透明无边框置顶胶囊），将日常敲键盘、点鼠标、滚滚轮的交互脉冲转化为修仙灵气、境界渡劫、法宝共鸣、轻奇遇、道果重修与离线宣纸战报 PNG。
+一款桌面原生（Tauri v2 + Rust + React）的只读键鼠脉冲修仙浮窗。应用常驻屏幕边缘（`280 × 56 px` 透明无边框置顶胶囊），将日常敲键盘、点鼠标、滚滚轮的交互脉冲转化为修仙灵气、境界渡劫、法宝共鸣、灵石坊市、轻奇遇、道果重修与离线自定义印章战报 PNG。
 
 ## 核心隐私与安全不变量
 
@@ -85,5 +85,5 @@ src-tauri/src/
 
 ## 当前平台支持说明
 
-- **Windows 10 / 11**：已完成全链路编译、单测、CI 自动构建与实机验证（Raw Input、透明穿透、多屏停靠、托盘、全局老板键、全屏避让、单实例、战报 PNG、NSIS 安装包与便携版）。
+- **Windows 10 / 11**：已完成全链路编译、单测、CI 自动构建与实机验证（Raw Input、透明穿透、多屏安全位置记忆、托盘退出前安全落盘、全局老板键、全屏避让、单实例、白名单直开更新页、战报 PNG、NSIS 安装包与便携版）。
 - **macOS**：已提供 `CGPreflightListenEventAccess` / `CGRequestListenEventAccess` 权限检测与条件编译骨架（`src-tauri/src/input_pulse/macos_tap.rs`），`CGEventTap` 采集循环与实机签名验签待 macOS 设备联调。

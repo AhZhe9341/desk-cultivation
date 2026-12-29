@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ARTIFACT_IDS, createInitialState, getCurrentStage } from "../../src/core";
 import {
+  buildAchievementsViewModel,
   buildNatalViewModel,
   clampProgressPct,
   describeRarityComparison,
@@ -140,6 +141,31 @@ describe("cave-panel pure view-model", () => {
     expect(vm.availableTalentPoints).toBe(4);
     expect(vm.talents).toHaveLength(4);
     expect(vm.talents.every((t) => t.canAllocate)).toBe(true);
+    expect(vm.codexEntries).toHaveLength(15);
+    expect(vm.codexEntries.filter((e) => e.owned)).toHaveLength(5);
+    expect(vm.resonanceRecipes).toHaveLength(4);
+    expect(vm.resonanceRecipes.filter((r) => r.active)).toHaveLength(2);
+    expect(vm.shopItems).toHaveLength(3);
+    expect(vm.shopItems.every((item) => !item.canBuy)).toBe(true);
+
+    const richShop = buildNatalViewModel({
+      ...rich,
+      spiritStones: 300,
+      wardTalismans: 3,
+      incenseRemainingSec: 1800,
+    });
+    expect(richShop.shopItems.find((i) => i.id === "reforge_stone")?.canBuy).toBe(true);
+    expect(richShop.shopItems.find((i) => i.id === "ward_talisman")?.canBuy).toBe(false);
+    expect(richShop.shopItems.find((i) => i.id === "incense_stick")?.canBuy).toBe(false);
+
+    const achVm = buildAchievementsViewModel({
+      ...base,
+      unlockedAchievements: ["first_breakthrough", "stone_tycoon"],
+      selectedSealId: "stone_tycoon",
+    });
+    expect(achVm.unlockedCount).toBe(2);
+    expect(achVm.totalCount).toBe(8);
+    expect(achVm.items.find((i) => i.id === "stone_tycoon")?.selected).toBe(true);
   });
 
   it("validates boss shortcut syntax consistently with Rust backend", () => {

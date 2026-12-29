@@ -219,6 +219,14 @@ describe("merit-share layout model (pure, zero DOM)", () => {
     expect(formatDurationMs(45 * 60_000)).toBe("45分钟");
     expect(formatDurationMs((3 * 60 + 12) * 60_000)).toBe("3小时12分");
     expect(formatDurationMs((2 * 24 + 5) * 3600_000)).toBe("2天5小时");
+
+    const customSealState = {
+      ...state,
+      unlockedAchievements: ["artifact_full" as const],
+      selectedSealId: "artifact_full" as const,
+    };
+    const customModel = buildMeritCardModel(buildMeritCardInputFromState(customSealState));
+    expect(customModel.sealText).toBe("万宝归宗");
   });
 });
 

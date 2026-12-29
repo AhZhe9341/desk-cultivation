@@ -22,7 +22,7 @@
 
 ### Batch 3: 洞府新交互 + 功德自定义印章 + `v0.3.0` 发版
 
-- [ ] `NatalTab` 新增灵石坊市、副词条锁定按钮、折叠式 15 法宝图鉴与 4 组共鸣配方一览
-- [ ] `MeritTab` 与 `src/share` 接入成就进度与自定义朱砂印章选择器
-- [ ] `SettingsTab` 接入 `open_release_url` 直开浏览器
-- [ ] 更新 `README.md`、`CHANGELOG.md` 并切出 `v0.3.0`
+- [x] `NatalTab` 新增灵石坊市、副词条锁定按钮、折叠式 15 法宝图鉴与 4 组共鸣配方一览
+- [x] `MeritTab` 与 `src/share` 接入成就进度与自定义朱砂印章选择器
+- [x] `SettingsTab` 接入 `open_release_url` 直开浏览器
+- [x] 更新 `README.md`、`CHANGELOG.md` 并切出 `v0.3.0`

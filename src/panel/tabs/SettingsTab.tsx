@@ -26,6 +26,7 @@ export interface SettingsTabProps {
   readonly onToggleListenerPaused: (paused: boolean) => Promise<void>;
   readonly onResetHudPosition: () => Promise<void>;
   readonly onImportSaveJson: (rawJson: string) => Promise<ImportSaveOutcome>;
+  readonly onOpenReleaseUrl: (url: string) => Promise<boolean>;
   readonly onResetSaveData: () => Promise<void>;
 }
 
@@ -59,6 +60,7 @@ export function SettingsTab(props: SettingsTabProps) {
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
   const [copiedUrl, setCopiedUrl] = useState(false);
+  const [openFailed, setOpenFailed] = useState(false);
 
   useEffect(() => {
     setShortcutDraft(preferences.bossShortcut);
@@ -135,9 +137,18 @@ export function SettingsTab(props: SettingsTabProps) {
     if (checkingUpdate) return;
     setCheckingUpdate(true);
     setCopiedUrl(false);
+    setOpenFailed(false);
     const res = await checkForLatestRelease(CURRENT_APP_VERSION);
     setCheckingUpdate(false);
     setUpdateResult(res);
+  };
+
+  const handleOpenReleasePage = async (url: string) => {
+    setOpenFailed(false);
+    const opened = await props.onOpenReleaseUrl(url);
+    if (!opened) {
+      setOpenFailed(true);
+    }
   };
 
   const handleCopyReleaseUrl = async (url: string) => {
@@ -543,14 +554,14 @@ export function SettingsTab(props: SettingsTabProps) {
               <>
                 <span>发现新版本 {updateResult.releaseName}</span>
                 <div style={{ display: "flex", gap: "4px", flexShrink: 0 }}>
-                  <a
-                    href={updateResult.releaseUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={{ color: props.theme.accent, textDecoration: "underline" }}
+                  <button
+                    type="button"
+                    className="dc-btn"
+                    onClick={() => void handleOpenReleasePage(updateResult.releaseUrl)}
+                    style={pillBtnStyle(true)}
                   >
-                    下载页
-                  </a>
+                    {openFailed ? "请复制链接" : "打开下载页"}
+                  </button>
                   <button
                     type="button"
                     className="dc-btn"
