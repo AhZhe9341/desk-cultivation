@@ -1,31 +1,42 @@
 import {
   ARTIFACT_IDS,
+  ARTIFACTS,
   ARTIFACTS_BY_ID,
   BASE_IDLE_QI_PER_SEC,
   BASE_KEY_CAP_PER_SEC,
   BASE_MEDITATION_THRESHOLD_SEC,
   FORMLESS_SWORD_KEY_CAP_PER_SEC,
   LEGENDARY_MIN_SUBSTAT_TIER,
+  MAX_OFFLINE_SEC,
+  MAX_SHIELD_DAMAGE_REDUCTION,
+  MIN_MEDITATION_THRESHOLD_SEC,
+  OFFLINE_QI_MULTIPLIER,
   ORB_BASE_QI_REWARD,
   ORB_BASE_STONE_REWARD,
   ORB_LIFETIME_SEC,
   ORB_MAX_INTERVAL_SEC,
   ORB_MIN_INTERVAL_SEC,
+  REALM_STAGES,
   REINCARNATION_QI_BONUS_PER_CYCLE,
   REROLL_STONE_COST,
+  SHIELD_COOLDOWN_SEC,
+  SHIELD_DAMAGE_REDUCTION,
   SUBSTAT_COUNT_BY_RARITY,
   SUBSTAT_KINDS,
   SUBSTAT_POOL,
   TURTLE_JADE_MEDITATION_THRESHOLD_SEC,
 } from "./constants";
 import { randomInt, randomRange } from "./rng";
+import { computeTalentModifiers } from "./talents";
 import type {
   ActiveOrb,
   ArtifactId,
+  ArtifactResonance,
   ArtifactSlot,
   ArtifactSubstat,
   EngineEvent,
   EngineResult,
+  EquippedArtifacts,
   GameState,
   Rarity,
   RealmStage,
@@ -43,9 +54,14 @@ export const THUNDER_CRIT_CHANCE = 0.04;
 export const THUNDER_CRIT_QI = 25;
 export const CRIT_BASE_STONES = 15;
 export const FORMLESS_CRIT_MULTIPLIER = 1.5;
+export const TRIBULATION_BREAKER_KEY_BARRIER_MULT = 1.5;
+export const TRIBULATION_BREAKER_SHIELD_CD_REDUCTION = 2;
 
 export const WARM_JADE_BARRIER_BONUS = 0.2;
 export const TURTLE_JADE_IDLE_BONUS = 0.6;
+export const RETURN_HEART_FOCUS_DURATION_SEC = 15;
+export const RETURN_HEART_FOCUS_QI_BONUS = 0.35;
+export const RETURN_HEART_BARRIER_BONUS = 0.15;
 export const TAIXU_IDLE_BONUS = 1.0;
 export const TAIXU_BARRIER_BONUS = 0.3;
 
@@ -60,10 +76,22 @@ export const CRIMSON_FURNACE_BONUS_STONES = 1;
 
 export const FORTUNE_ORB_FREQ_MULT = 1.4;
 export const FORTUNE_ORB_REWARD_MULT = 2;
+export const SPIRIT_PIVOT_STONE_BONUS = 0.5;
+export const SPIRIT_PIVOT_PITY_STEP = 2;
 
 export const HEAVENLY_MERIT_GLOBAL_QI_BONUS = 0.2;
 export const BASE_BREAKTHROUGH_REFORGE_STONES = 1;
 export const HEAVENLY_MERIT_BONUS_REFORGE_STONES = 2;
+
+export const RESONANCE_IMMORTAL_BARRIER_BONUS = 0.12;
+export const RESONANCE_IMMORTAL_STONE_BONUS = 0.3;
+export const RESONANCE_IMMORTAL_BREAKTHROUGH_REFORGE = 1;
+export const RESONANCE_PROFOUND_BARRIER_BONUS = 0.06;
+export const RESONANCE_PROFOUND_STONE_BONUS = 0.15;
+export const RESONANCE_STORM_KEY_BARRIER_BONUS = 0.2;
+export const RESONANCE_STORM_SHIELD_RED_BONUS = 0.05;
+export const RESONANCE_STILLNESS_MEDITATION_REDUCTION_SEC = 10;
+export const RESONANCE_STILLNESS_STONE_BONUS = 0.25;
 
 export interface ArtifactModifiers {
   readonly keyCapPerSec: number;
@@ -73,14 +101,92 @@ export interface ArtifactModifiers {
   readonly idleQiMultiplier: number;
   readonly globalQiMultiplier: number;
   readonly barrierMultiplier: number;
+  readonly tribulationKeyBarrierMultiplier: number;
+  readonly shieldCooldownSec: number;
+  readonly shieldDamageReduction: number;
+  readonly offlineMaxSec: number;
+  readonly offlineQiMultiplier: number;
   readonly critChance: number;
   readonly critQiBonus: number;
   readonly critRewardMultiplier: number;
   readonly hasLightningWard: boolean;
   readonly hasCrimsonFurnace: boolean;
   readonly hasFortunePendant: boolean;
+  readonly hasSpiritPivot: boolean;
   readonly hasHeavenlyMerit: boolean;
   readonly orbFrequencyMultiplier: number;
+  readonly stoneRewardMultiplier: number;
+  readonly breakthroughBonusStones: number;
+  readonly breakthroughBonusReforgeStones: number;
+  readonly reforgePityThreshold: number;
+  readonly reforgePityStep: number;
+  readonly activeResonances: readonly ArtifactResonance[];
+}
+
+export interface ReforgePityStatus {
+  readonly current: number;
+  readonly threshold: number;
+  readonly step: number;
+  readonly nextGuaranteed: boolean;
+}
+
+/** Evaluate active set/rarity resonances for the currently equipped 3 artifacts. */
+export function computeArtifactResonances(
+  equipped: EquippedArtifacts,
+): readonly ArtifactResonance[] {
+  const resonances: ArtifactResonance[] = [];
+  const swordDef = ARTIFACTS_BY_ID[equipped.sword];
+  const jadeDef = ARTIFACTS_BY_ID[equipped.jade];
+  const pendantDef = ARTIFACTS_BY_ID[equipped.pendant];
+  const rarities: readonly Rarity[] = [
+    swordDef?.rarity ?? "common",
+    jadeDef?.rarity ?? "common",
+    pendantDef?.rarity ?? "common",
+  ];
+
+  const legendaryCount = rarities.filter((r) => r === "legendary").length;
+  const highRarityCount = rarities.filter((r) => r === "epic" || r === "legendary").length;
+
+  if (legendaryCount === 3) {
+    resonances.push({
+      id: "immortal_triad",
+      name: "三才仙鸣",
+      summary: "护体罡气 +12% · 破境额外 +1 重铸石 · 灵珠与奇遇灵石 +30%",
+    });
+  } else if (highRarityCount >= 2) {
+    resonances.push({
+      id: "profound_harmony",
+      name: "玄仙同辉",
+      summary: "护体罡气 +6% · 灵珠与奇遇灵石 +15%",
+    });
+  }
+
+  const hasStormSword =
+    equipped.sword === ARTIFACT_IDS.thunderKeySword ||
+    equipped.sword === ARTIFACT_IDS.tribulationBreakerSword;
+  if (hasStormSword && equipped.jade === ARTIFACT_IDS.lightningWardJade) {
+    resonances.push({
+      id: "storm_ward",
+      name: "雷霆镇岳",
+      summary: "渡劫击键罡气 +20% · 法宝盾减伤 +5%",
+    });
+  }
+
+  const hasCalmJade =
+    equipped.jade === ARTIFACT_IDS.turtleBreathJade ||
+    equipped.jade === ARTIFACT_IDS.returnHeartJade;
+  const hasAlchemyPendant =
+    equipped.pendant === ARTIFACT_IDS.crimsonFurnacePendant ||
+    equipped.pendant === ARTIFACT_IDS.spiritPivotPendant;
+  if (hasCalmJade && hasAlchemyPendant) {
+    resonances.push({
+      id: "stillness_furnace",
+      name: "静极生丹",
+      summary: "闭关触发 -10 秒 · 灵珠与奇遇灵石 +25%",
+    });
+  }
+
+  return resonances;
 }
 
 function sumEquippedSubstats(state: GameState): Readonly<Record<SubstatKind, number>> {
@@ -110,32 +216,47 @@ function sumEquippedSubstats(state: GameState): Readonly<Record<SubstatKind, num
 export function computeArtifactModifiers(
   state: GameState,
   isSwordIntentActive: boolean = state.swordIntentRemainingSec > 0,
+  isReturnFocusActive: boolean = state.returnFocusRemainingSec > 0,
 ): ArtifactModifiers {
   const { sword, jade, pendant } = state.equipped;
   const subs = sumEquippedSubstats(state);
+  const talents = computeTalentModifiers(state.talents);
+  const activeResonances = computeArtifactResonances(state.equipped);
 
   const hasBamboo = sword === ARTIFACT_IDS.bambooSword;
   const hasGale = sword === ARTIFACT_IDS.galeSword;
   const hasThunder = sword === ARTIFACT_IDS.thunderKeySword;
+  const hasBreaker = sword === ARTIFACT_IDS.tribulationBreakerSword;
   const hasFormless = sword === ARTIFACT_IDS.formlessKeyboardSword;
 
   const hasWarmJade = jade === ARTIFACT_IDS.warmWhiteJade;
   const hasTurtleJade = jade === ARTIFACT_IDS.turtleBreathJade;
   const hasLightningWard = jade === ARTIFACT_IDS.lightningWardJade;
+  const hasReturnHeart = jade === ARTIFACT_IDS.returnHeartJade;
   const hasTaixuSeal = jade === ARTIFACT_IDS.taixuSlackerSeal;
 
   const hasSpiritGrass = pendant === ARTIFACT_IDS.spiritGrassPendant;
   const hasCrimsonFurnace = pendant === ARTIFACT_IDS.crimsonFurnacePendant;
   const hasFortunePendant = pendant === ARTIFACT_IDS.fortuneSpiritPendant;
+  const hasSpiritPivot = pendant === ARTIFACT_IDS.spiritPivotPendant;
   const hasHeavenlyMerit = pendant === ARTIFACT_IDS.heavenlyMeritPendant;
+
+  const hasImmortalTriad = activeResonances.some((r) => r.id === "immortal_triad");
+  const hasProfoundHarmony = activeResonances.some((r) => r.id === "profound_harmony");
+  const hasStormWard = activeResonances.some((r) => r.id === "storm_ward");
+  const hasStillnessFurnace = activeResonances.some((r) => r.id === "stillness_furnace");
+
+  const returnFocusBonus = hasReturnHeart && isReturnFocusActive ? RETURN_HEART_FOCUS_QI_BONUS : 0;
 
   const keyQiMultiplier =
     1 +
     (hasBamboo ? BAMBOO_KEY_QI_BONUS : 0) +
     (hasGale && isSwordIntentActive ? GALE_KEY_QI_BONUS : 0) +
+    returnFocusBonus +
     subs.keyQiPct;
 
-  const clickScrollQiMultiplier = 1 + (hasSpiritGrass ? SPIRIT_GRASS_CLICK_SCROLL_BONUS : 0);
+  const clickScrollQiMultiplier =
+    1 + (hasSpiritGrass ? SPIRIT_GRASS_CLICK_SCROLL_BONUS : 0) + returnFocusBonus;
 
   const idleQiMultiplier =
     1 +
@@ -145,32 +266,82 @@ export function computeArtifactModifiers(
 
   const globalQiMultiplier =
     (1 + (hasHeavenlyMerit ? HEAVENLY_MERIT_GLOBAL_QI_BONUS : 0)) *
-    (1 + state.reincarnationCycle * REINCARNATION_QI_BONUS_PER_CYCLE);
+    (1 + state.reincarnationCycle * REINCARNATION_QI_BONUS_PER_CYCLE + talents.globalQiBonus);
 
   const barrierMultiplier =
     1 +
     (hasWarmJade ? WARM_JADE_BARRIER_BONUS : 0) +
+    (hasReturnHeart ? RETURN_HEART_BARRIER_BONUS : 0) +
     (hasTaixuSeal ? TAIXU_BARRIER_BONUS : 0) +
+    (hasImmortalTriad ? RESONANCE_IMMORTAL_BARRIER_BONUS : 0) +
+    (hasProfoundHarmony ? RESONANCE_PROFOUND_BARRIER_BONUS : 0) +
+    talents.barrierBonus +
     subs.barrierPct;
+
+  const baseMedThreshold = hasTurtleJade
+    ? TURTLE_JADE_MEDITATION_THRESHOLD_SEC
+    : BASE_MEDITATION_THRESHOLD_SEC;
+  const meditationThresholdSec = Math.max(
+    MIN_MEDITATION_THRESHOLD_SEC,
+    baseMedThreshold - (hasStillnessFurnace ? RESONANCE_STILLNESS_MEDITATION_REDUCTION_SEC : 0),
+  );
+
+  const tribulationKeyBarrierMultiplier =
+    (hasBreaker ? TRIBULATION_BREAKER_KEY_BARRIER_MULT : 1) *
+    (1 + (hasStormWard ? RESONANCE_STORM_KEY_BARRIER_BONUS : 0));
+
+  const shieldCooldownSec = Math.max(
+    4,
+    SHIELD_COOLDOWN_SEC - (hasBreaker ? TRIBULATION_BREAKER_SHIELD_CD_REDUCTION : 0),
+  );
+
+  const shieldDamageReduction = Math.min(
+    MAX_SHIELD_DAMAGE_REDUCTION,
+    SHIELD_DAMAGE_REDUCTION +
+      (hasStormWard ? RESONANCE_STORM_SHIELD_RED_BONUS : 0) +
+      talents.shieldDamageReductionBonus,
+  );
+
+  const stoneRewardMultiplier =
+    1 +
+    (hasSpiritPivot ? SPIRIT_PIVOT_STONE_BONUS : 0) +
+    (hasImmortalTriad ? RESONANCE_IMMORTAL_STONE_BONUS : 0) +
+    (hasProfoundHarmony ? RESONANCE_PROFOUND_STONE_BONUS : 0) +
+    (hasStillnessFurnace ? RESONANCE_STILLNESS_STONE_BONUS : 0);
+
+  const breakthroughBonusReforgeStones =
+    (hasHeavenlyMerit ? HEAVENLY_MERIT_BONUS_REFORGE_STONES : 0) +
+    (hasImmortalTriad ? RESONANCE_IMMORTAL_BREAKTHROUGH_REFORGE : 0) +
+    talents.breakthroughReforgeBonus;
 
   return {
     keyCapPerSec: hasFormless ? FORMLESS_SWORD_KEY_CAP_PER_SEC : BASE_KEY_CAP_PER_SEC,
-    meditationThresholdSec: hasTurtleJade
-      ? TURTLE_JADE_MEDITATION_THRESHOLD_SEC
-      : BASE_MEDITATION_THRESHOLD_SEC,
+    meditationThresholdSec,
     keyQiMultiplier,
     clickScrollQiMultiplier,
     idleQiMultiplier,
     globalQiMultiplier,
     barrierMultiplier,
+    tribulationKeyBarrierMultiplier,
+    shieldCooldownSec,
+    shieldDamageReduction,
+    offlineMaxSec: MAX_OFFLINE_SEC + talents.offlineMaxSecBonus,
+    offlineQiMultiplier: Math.min(1, OFFLINE_QI_MULTIPLIER + talents.offlineMultiplierBonus),
     critChance: (hasThunder ? THUNDER_CRIT_CHANCE : 0) + subs.critStoneChance,
     critQiBonus: hasThunder ? THUNDER_CRIT_QI : 0,
     critRewardMultiplier: hasFormless ? FORMLESS_CRIT_MULTIPLIER : 1,
     hasLightningWard,
     hasCrimsonFurnace,
     hasFortunePendant,
+    hasSpiritPivot,
     hasHeavenlyMerit,
     orbFrequencyMultiplier: hasFortunePendant ? FORTUNE_ORB_FREQ_MULT : 1,
+    stoneRewardMultiplier,
+    breakthroughBonusStones: talents.breakthroughStonesBonus,
+    breakthroughBonusReforgeStones,
+    reforgePityThreshold: talents.reforgePityThreshold,
+    reforgePityStep: hasSpiritPivot ? SPIRIT_PIVOT_PITY_STEP : 1,
+    activeResonances,
   };
 }
 
@@ -181,9 +352,18 @@ export function getKeyCapPerSec(state: GameState): number {
 }
 
 export function getMeditationThresholdSec(state: GameState): number {
-  return state.equipped.jade === ARTIFACT_IDS.turtleBreathJade
-    ? TURTLE_JADE_MEDITATION_THRESHOLD_SEC
-    : BASE_MEDITATION_THRESHOLD_SEC;
+  return computeArtifactModifiers(state).meditationThresholdSec;
+}
+
+export function getReforgePityStatus(state: GameState): ReforgePityStatus {
+  const mods = computeArtifactModifiers(state);
+  const current = Math.max(0, state.reforgePityCount);
+  return {
+    current,
+    threshold: mods.reforgePityThreshold,
+    step: mods.reforgePityStep,
+    nextGuaranteed: current + mods.reforgePityStep >= mods.reforgePityThreshold,
+  };
 }
 
 /** Compute deterministic Lightning Ward Jade reflect reward for one survived strike. */
@@ -205,10 +385,11 @@ export function computeReflectReward(state: GameState): {
   };
 }
 
-/** Roll distinct substats matching rarity count and legendary tier floor. */
+/** Roll distinct substats matching rarity count, legendary tier floor, and optional pity max-tier. */
 export function rollSubstatsForRarity(
   rngState: number,
   rarity: Rarity,
+  guaranteedMaxTier = false,
 ): { readonly substats: readonly ArtifactSubstat[]; readonly nextRngState: number } {
   const count = SUBSTAT_COUNT_BY_RARITY[rarity];
   if (count <= 0) {
@@ -227,9 +408,15 @@ export function rollSubstatsForRarity(
     if (picked === undefined) {
       continue;
     }
-    const tierRoll = randomInt(cursor, minTier, 2);
-    cursor = tierRoll.nextState;
-    const value = SUBSTAT_POOL[picked][tierRoll.value] ?? SUBSTAT_POOL[picked][2];
+    let tier: number;
+    if (guaranteedMaxTier && i === 0) {
+      tier = 2;
+    } else {
+      const tierRoll = randomInt(cursor, minTier, 2);
+      cursor = tierRoll.nextState;
+      tier = tierRoll.value;
+    }
+    const value = SUBSTAT_POOL[picked][tier] ?? SUBSTAT_POOL[picked][2];
     substats.push({ kind: picked, value });
   }
 
@@ -241,7 +428,7 @@ function unownedIdsByRarities(
   rarities: readonly Rarity[],
 ): ArtifactId[] {
   const result: ArtifactId[] = [];
-  for (const def of Object.values(ARTIFACTS_BY_ID)) {
+  for (const def of ARTIFACTS) {
     if (rarities.includes(def.rarity) && !Object.hasOwn(owned, def.id)) {
       result.push(def.id);
     }
@@ -260,11 +447,16 @@ export function rollBreakthroughLoot(
 } {
   const mods = computeArtifactModifiers(state);
   const bonusBreakthroughStones =
-    BASE_BREAKTHROUGH_REFORGE_STONES +
-    (mods.hasHeavenlyMerit ? HEAVENLY_MERIT_BONUS_REFORGE_STONES : 0);
+    BASE_BREAKTHROUGH_REFORGE_STONES + mods.breakthroughBonusReforgeStones;
+  const bonusSpiritStones = mods.breakthroughBonusStones;
+
+  const totalUnowned = ARTIFACTS.filter(
+    (def) => !Object.hasOwn(state.ownedArtifacts, def.id),
+  ).length;
+  const remainingStages = Math.max(1, REALM_STAGES.length - clearedStageIndex);
 
   let rngCursor = state.rngState;
-  let shouldDrop = false;
+  let shouldDrop = totalUnowned >= remainingStages;
   let preferred: readonly Rarity[] = ["rare", "epic", "legendary"];
 
   if (clearedStage.isMajor) {
@@ -277,27 +469,40 @@ export function rollBreakthroughLoot(
     preferred = ["rare", "epic", "legendary"];
     const dropRoll = randomRange(rngCursor, 0, 1);
     rngCursor = dropRoll.nextState;
-    shouldDrop =
+    if (
       dropRoll.value < 0.5 ||
       clearedStageIndex === 2 ||
       clearedStageIndex === 5 ||
-      clearedStageIndex === 7;
+      clearedStageIndex === 7
+    ) {
+      shouldDrop = true;
+    }
   } else if (clearedStage.tier === "zhuji") {
     preferred = ["epic", "rare", "legendary"];
     const dropRoll = randomRange(rngCursor, 0, 1);
     rngCursor = dropRoll.nextState;
-    shouldDrop = dropRoll.value < 0.7 || clearedStageIndex === 11;
+    if (dropRoll.value < 0.7 || clearedStageIndex === 11) {
+      shouldDrop = true;
+    }
   } else {
     preferred = ["legendary", "epic", "rare"];
     shouldDrop = true;
   }
+
+  const nextSpiritStones = state.spiritStones + bonusSpiritStones;
+  const nextDailyMerit =
+    bonusSpiritStones > 0
+      ? { ...state.dailyMerit, stonesGained: state.dailyMerit.stonesGained + bonusSpiritStones }
+      : state.dailyMerit;
 
   if (!shouldDrop) {
     return {
       state: {
         ...state,
         rngState: rngCursor,
+        spiritStones: nextSpiritStones,
         reforgeStones: state.reforgeStones + bonusBreakthroughStones,
+        dailyMerit: nextDailyMerit,
       },
     };
   }
@@ -311,12 +516,14 @@ export function rollBreakthroughLoot(
   }
 
   if (pool.length === 0) {
-    // All 12 artifacts collected: convert duplicate drop into bonus reforge stones.
+    // All artifacts collected: convert duplicate drop into bonus reforge stones.
     return {
       state: {
         ...state,
         rngState: rngCursor,
+        spiritStones: nextSpiritStones,
         reforgeStones: state.reforgeStones + bonusBreakthroughStones + 2,
+        dailyMerit: nextDailyMerit,
       },
     };
   }
@@ -330,7 +537,9 @@ export function rollBreakthroughLoot(
       state: {
         ...state,
         rngState: rngCursor,
+        spiritStones: nextSpiritStones,
         reforgeStones: state.reforgeStones + bonusBreakthroughStones,
+        dailyMerit: nextDailyMerit,
       },
     };
   }
@@ -340,7 +549,9 @@ export function rollBreakthroughLoot(
     state: {
       ...state,
       rngState: rolled.nextRngState,
+      spiritStones: nextSpiritStones,
       reforgeStones: state.reforgeStones + bonusBreakthroughStones,
+      dailyMerit: nextDailyMerit,
       ownedArtifacts: {
         ...state.ownedArtifacts,
         [droppedId]: { id: droppedId, substats: rolled.substats },
@@ -530,7 +741,11 @@ export function rerollArtifactSubstats(
     };
   }
 
-  const rolled = rollSubstatsForRarity(state.rngState, def.rarity);
+  const pity = getReforgePityStatus(state);
+  const nextPityRaw = pity.current + pity.step;
+  const triggerPity = nextPityRaw >= pity.threshold;
+  const rolled = rollSubstatsForRarity(state.rngState, def.rarity, triggerPity);
+
   return {
     ok: true,
     value: {
@@ -538,6 +753,7 @@ export function rerollArtifactSubstats(
         ...state,
         rngState: rolled.nextRngState,
         reforgeStones: state.reforgeStones - REROLL_STONE_COST,
+        reforgePityCount: triggerPity ? 0 : nextPityRaw,
         ownedArtifacts: {
           ...state.ownedArtifacts,
           [artifactId]: { ...owned, substats: rolled.substats },
@@ -556,7 +772,7 @@ export function computeOrbRewards(state: GameState): {
   const fortuneMult = mods.hasFortunePendant ? FORTUNE_ORB_REWARD_MULT : 1;
   return {
     qi: ORB_BASE_QI_REWARD * fortuneMult * mods.globalQiMultiplier,
-    stones: ORB_BASE_STONE_REWARD * fortuneMult,
+    stones: Math.round(ORB_BASE_STONE_REWARD * fortuneMult * mods.stoneRewardMultiplier),
   };
 }
 
@@ -593,10 +809,16 @@ export function reincarnateState(state: GameState): EngineResult<StepOutput> {
         shieldCooldownSec: 0,
         shieldActiveSec: 0,
         swordIntentRemainingSec: 0,
+        returnFocusRemainingSec: 0,
         recentKeyTimestampsMs: [],
         furnaceScrollCharge: 0,
         tribulation: null,
         activeOrb: null,
+        activeEncounter: null,
+        lifetimeStats: {
+          ...state.lifetimeStats,
+          currentCycleStartedAtMs: state.lastTickMs,
+        },
         tokenBuckets: {
           key: keyCap,
           click: 3,

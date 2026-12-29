@@ -5,8 +5,6 @@ import {
   RETRY_DAMAGE_REDUCTION_CAP,
   RETRY_DAMAGE_REDUCTION_PER_STACK,
   SHIELD_ACTIVE_SEC,
-  SHIELD_COOLDOWN_SEC,
-  SHIELD_DAMAGE_REDUCTION,
   TRIBULATION_DURATION_SEC,
   TRIBULATION_QI_BUFFER_RATIO,
 } from "./constants";
@@ -81,7 +79,8 @@ export function addTribulationKeyBarrier(state: GameState, effectiveKeys: number
     return state;
   }
   const stage = getCurrentStage(state);
-  const barrierGain = effectiveKeys * stage.keyBarrierGain;
+  const mods = computeArtifactModifiers(state);
+  const barrierGain = effectiveKeys * stage.keyBarrierGain * mods.tribulationKeyBarrierMultiplier;
   return {
     ...state,
     tribulation: {
@@ -95,7 +94,7 @@ export function addTribulationKeyBarrier(state: GameState, effectiveKeys: number
 export function bufferTribulationQi(
   state: GameState,
   amount: number,
-  source: "key" | "click" | "scroll" | "idle" | "orb",
+  source: "key" | "click" | "scroll" | "idle" | "orb" | "encounter",
   isCrit = false,
 ): { readonly state: GameState; readonly gained: number; readonly events: EngineEvent[] } {
   const trib = state.tribulation;
@@ -114,6 +113,10 @@ export function bufferTribulationQi(
       ...state,
       tribulation: { ...trib, bufferedQi: trib.bufferedQi + gained },
       dailyMerit: { ...state.dailyMerit, qiGained: state.dailyMerit.qiGained + gained },
+      lifetimeStats: {
+        ...state.lifetimeStats,
+        totalQiGained: state.lifetimeStats.totalQiGained + gained,
+      },
     },
     gained,
     events: [{ type: "qiGained", amount: gained, source, isCrit }],
@@ -128,6 +131,7 @@ export function advanceTribulation(state: GameState, dtSec: number): StepOutput 
   }
 
   const stage = getCurrentStage(state);
+  const mods = computeArtifactModifiers(state);
   const reflectReward = computeReflectReward(state);
   const strikeInterval = trib.durationSec / trib.totalStrikes;
   const baseStrikeDamage = trib.totalDamage / trib.totalStrikes;
@@ -141,6 +145,7 @@ export function advanceTribulation(state: GameState, dtSec: number): StepOutput 
   let spiritStones = state.spiritStones;
   let dailyQi = state.dailyMerit.qiGained;
   let dailyStones = state.dailyMerit.stonesGained;
+  let totalQiGained = state.lifetimeStats.totalQiGained;
   const events: EngineEvent[] = [];
 
   while (strikesLanded < trib.totalStrikes) {
@@ -152,7 +157,7 @@ export function advanceTribulation(state: GameState, dtSec: number): StepOutput 
     const timeToStrike = Math.max(0, strikeTime - startElapsed);
     const shieldBlocked = shieldActiveSec > 0 && timeToStrike <= shieldActiveSec + EPSILON;
     const damage = shieldBlocked
-      ? baseStrikeDamage * (1 - SHIELD_DAMAGE_REDUCTION)
+      ? baseStrikeDamage * (1 - mods.shieldDamageReduction)
       : baseStrikeDamage;
     if (shieldBlocked) {
       shieldActiveSec = 0;
@@ -189,6 +194,11 @@ export function advanceTribulation(state: GameState, dtSec: number): StepOutput 
             stonesGained: dailyStones,
             tribulationsFailed: state.dailyMerit.tribulationsFailed + 1,
           },
+          lifetimeStats: {
+            ...state.lifetimeStats,
+            totalQiGained,
+            totalTribulationsFailed: state.lifetimeStats.totalTribulationsFailed + 1,
+          },
         },
         events,
       };
@@ -200,6 +210,7 @@ export function advanceTribulation(state: GameState, dtSec: number): StepOutput 
       spiritStones += reflectReward.stones;
       dailyQi += reflectReward.qi;
       dailyStones += reflectReward.stones;
+      totalQiGained += reflectReward.qi;
       events.push({ type: "qiGained", amount: reflectReward.qi, source: "reflect", isCrit: false });
     }
   }
@@ -208,6 +219,17 @@ export function advanceTribulation(state: GameState, dtSec: number): StepOutput 
     const isFinalStage = state.stageIndex >= REALM_STAGES.length - 1;
     const nextStageIndex = isFinalStage ? state.stageIndex : state.stageIndex + 1;
     const nextStage = REALM_STAGES[nextStageIndex] ?? stage;
+    const cycleDurationMs = Math.max(
+      0,
+      state.lastTickMs - state.lifetimeStats.currentCycleStartedAtMs,
+    );
+    const nextFastest =
+      isFinalStage && !state.isAscensionReady
+        ? state.lifetimeStats.fastestAscensionMs === null
+          ? cycleDurationMs
+          : Math.min(state.lifetimeStats.fastestAscensionMs, cycleDurationMs)
+        : state.lifetimeStats.fastestAscensionMs;
+
     const preLootState: GameState = {
       ...state,
       stageIndex: nextStageIndex,
@@ -222,6 +244,12 @@ export function advanceTribulation(state: GameState, dtSec: number): StepOutput 
         qiGained: dailyQi,
         stonesGained: dailyStones,
         tribulationsPassed: state.dailyMerit.tribulationsPassed + 1,
+      },
+      lifetimeStats: {
+        ...state.lifetimeStats,
+        totalQiGained,
+        totalTribulationsPassed: state.lifetimeStats.totalTribulationsPassed + 1,
+        fastestAscensionMs: nextFastest,
       },
     };
     const loot = rollBreakthroughLoot(preLootState, stage, state.stageIndex);
@@ -259,12 +287,16 @@ export function advanceTribulation(state: GameState, dtSec: number): StepOutput 
         qiGained: dailyQi,
         stonesGained: dailyStones,
       },
+      lifetimeStats: {
+        ...state.lifetimeStats,
+        totalQiGained,
+      },
     },
     events,
   };
 }
 
-/** Activate defensive shield during tribulation (10s CD, 35% reduction, 4s duration). */
+/** Activate defensive shield during tribulation (10s base CD, 35% base reduction, 4s duration). */
 export function activateShield(state: GameState): EngineResult<StepOutput> {
   if (state.tribulation === null) {
     return {
@@ -286,12 +318,13 @@ export function activateShield(state: GameState): EngineResult<StepOutput> {
     };
   }
 
+  const mods = computeArtifactModifiers(state);
   return {
     ok: true,
     value: {
       state: {
         ...state,
-        shieldCooldownSec: SHIELD_COOLDOWN_SEC,
+        shieldCooldownSec: mods.shieldCooldownSec,
         shieldActiveSec: SHIELD_ACTIVE_SEC,
       },
       events: [],

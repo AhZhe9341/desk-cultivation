@@ -1,4 +1,13 @@
-import type { ArtifactId, ArtifactSlot, EngineAction, EngineError, GameState } from "../core/types";
+import { DAO_TALENT_IDS } from "../core/constants";
+import type {
+  ArtifactId,
+  ArtifactSlot,
+  DaoTalentId,
+  EncounterChoice,
+  EngineAction,
+  EngineError,
+  GameState,
+} from "../core/types";
 import type { ListenerStatus } from "./ipc-contracts";
 
 export const WINDOW_FLOAT_HUD = "float-hud" as const;
@@ -46,6 +55,8 @@ export interface PanelCommandAck {
 }
 
 const VALID_SLOTS: ReadonlySet<string> = new Set<string>(["sword", "jade", "pendant"]);
+const VALID_TALENTS: ReadonlySet<string> = new Set<string>(DAO_TALENT_IDS);
+const VALID_CHOICES: ReadonlySet<string> = new Set<string>(["primary", "secondary"]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -62,6 +73,27 @@ function parseEngineAction(raw: unknown): EngineAction | null {
       return { type: "REINCARNATE" };
     case "RETRY_TRIBULATION":
       return { type: "RETRY_TRIBULATION" };
+    case "RESET_TALENTS":
+      return { type: "RESET_TALENTS" };
+    case "ALLOCATE_TALENT":
+      if (typeof raw.talentId === "string" && VALID_TALENTS.has(raw.talentId)) {
+        return { type: "ALLOCATE_TALENT", talentId: raw.talentId as DaoTalentId };
+      }
+      return null;
+    case "RESOLVE_ENCOUNTER":
+      if (
+        typeof raw.encounterId === "string" &&
+        raw.encounterId.length > 0 &&
+        typeof raw.choice === "string" &&
+        VALID_CHOICES.has(raw.choice)
+      ) {
+        return {
+          type: "RESOLVE_ENCOUNTER",
+          encounterId: raw.encounterId,
+          choice: raw.choice as EncounterChoice,
+        };
+      }
+      return null;
     case "CLICK_ORB":
       if (typeof raw.orbId === "string" && raw.orbId.length > 0) {
         return { type: "CLICK_ORB", orbId: raw.orbId };

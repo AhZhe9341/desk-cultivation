@@ -2,6 +2,7 @@ import type {
   ArtifactDefinition,
   ArtifactId,
   ArtifactSlot,
+  DaoTalentId,
   Rarity,
   RealmStage,
   RealmStageId,
@@ -12,6 +13,8 @@ const asStageId = (raw: string): RealmStageId => raw as RealmStageId;
 export const asArtifactId = (raw: string): ArtifactId => raw as ArtifactId;
 
 export const CURRENT_SAVE_SCHEMA_VERSION = 1 as const;
+export const MAX_IMPORT_SAVE_BYTES = 256 * 1024;
+export const MAX_MERIT_HISTORY_DAYS = 30;
 export const MAX_PULSE_COUNT_PER_BATCH = 1000;
 export const MAX_OFFLINE_SEC = 4 * 3600;
 export const OFFLINE_QI_MULTIPLIER = 0.5;
@@ -30,12 +33,14 @@ export const OVERFLOW_QI_MULTIPLIER = 0.1;
 export const AGITATED_CLEAR_SEC = 2;
 export const BASE_MEDITATION_THRESHOLD_SEC = 90;
 export const TURTLE_JADE_MEDITATION_THRESHOLD_SEC = 45;
+export const MIN_MEDITATION_THRESHOLD_SEC = 20;
 
 export const TRIBULATION_DURATION_SEC = 30;
 export const TRIBULATION_QI_BUFFER_RATIO = 0.1;
 export const SHIELD_COOLDOWN_SEC = 10;
 export const SHIELD_ACTIVE_SEC = 4;
 export const SHIELD_DAMAGE_REDUCTION = 0.35;
+export const MAX_SHIELD_DAMAGE_REDUCTION = 0.6;
 export const INJURY_DURATION_SEC = 180;
 export const INJURY_QI_MULTIPLIER = 0.5;
 export const RETRY_DAMAGE_REDUCTION_PER_STACK = 0.1;
@@ -47,21 +52,39 @@ export const ORB_LIFETIME_SEC = 25;
 export const ORB_BASE_QI_REWARD = 25;
 export const ORB_BASE_STONE_REWARD = 10;
 
+export const ENCOUNTER_MIN_INTERVAL_SEC = 18 * 60;
+export const ENCOUNTER_MAX_INTERVAL_SEC = 30 * 60;
+export const ENCOUNTER_LIFETIME_SEC = 45;
+
 export const REROLL_STONE_COST = 1;
+export const REFORGE_PITY_THRESHOLD = 3;
+export const ARTISAN_REDUCED_PITY_THRESHOLD = 2;
 export const REINCARNATION_QI_BONUS_PER_CYCLE = 0.15;
+export const DAO_FRUIT_POINTS_PER_CYCLE = 2;
+export const MAX_DAO_TALENT_RANK = 5;
+
+export const DAO_TALENT_IDS: readonly DaoTalentId[] = [
+  "breathingMethod",
+  "dreamScripture",
+  "thunderBody",
+  "artisanMaster",
+];
 
 export const ARTIFACT_IDS = {
   bambooSword: asArtifactId("bamboo_sword"),
   galeSword: asArtifactId("gale_sword"),
   thunderKeySword: asArtifactId("thunder_key_sword"),
+  tribulationBreakerSword: asArtifactId("tribulation_breaker_sword"),
   formlessKeyboardSword: asArtifactId("formless_keyboard_sword"),
   warmWhiteJade: asArtifactId("warm_white_jade"),
   turtleBreathJade: asArtifactId("turtle_breath_jade"),
   lightningWardJade: asArtifactId("lightning_ward_jade"),
+  returnHeartJade: asArtifactId("return_heart_jade"),
   taixuSlackerSeal: asArtifactId("taixu_slacker_seal"),
   spiritGrassPendant: asArtifactId("spirit_grass_pendant"),
   crimsonFurnacePendant: asArtifactId("crimson_furnace_pendant"),
   fortuneSpiritPendant: asArtifactId("fortune_spirit_pendant"),
+  spiritPivotPendant: asArtifactId("spirit_pivot_pendant"),
   heavenlyMeritPendant: asArtifactId("heavenly_merit_pendant"),
 } as const;
 
@@ -285,6 +308,13 @@ export const ARTIFACTS: readonly ArtifactDefinition[] = [
     summary: "击键 4% 暴击，额外获 25 灵气与 15 灵石",
   },
   {
+    id: ARTIFACT_IDS.tribulationBreakerSword,
+    name: "断劫青锋",
+    slot: "sword",
+    rarity: "epic",
+    summary: "渡劫击键罡气 +50%，法宝盾冷却 -2 秒",
+  },
+  {
     id: ARTIFACT_IDS.formlessKeyboardSword,
     name: "无相键盘剑",
     slot: "sword",
@@ -313,6 +343,13 @@ export const ARTIFACTS: readonly ArtifactDefinition[] = [
     summary: "每抗1道劫雷反震20分钟闭关等效灵气与30灵石",
   },
   {
+    id: ARTIFACT_IDS.returnHeartJade,
+    name: "归心静玉",
+    slot: "jade",
+    rarity: "epic",
+    summary: "闭关归来后 15 秒内主动灵气 +35%，护体罡气 +15%",
+  },
+  {
     id: ARTIFACT_IDS.taixuSlackerSeal,
     name: "太虚摸鱼玺",
     slot: "jade",
@@ -339,6 +376,13 @@ export const ARTIFACTS: readonly ArtifactDefinition[] = [
     slot: "pendant",
     rarity: "epic",
     summary: "灵珠与小魔头刷新频率 +40%，拾取奖励翻倍",
+  },
+  {
+    id: ARTIFACT_IDS.spiritPivotPendant,
+    name: "灵枢玉佩",
+    slot: "pendant",
+    rarity: "epic",
+    summary: "重铸保底进度翻倍，灵珠与奇遇灵石 +50%",
   },
   {
     id: ARTIFACT_IDS.heavenlyMeritPendant,
