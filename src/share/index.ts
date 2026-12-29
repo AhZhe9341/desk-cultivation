@@ -16,9 +16,11 @@ export type {
   MeritEquippedItem,
   MeritExportMethod,
   MeritExportReceipt,
+  MeritLifetimeSummary,
   MeritShareError,
   MeritShareErrorCode,
   MeritShareResult,
+  MeritTrendPoint,
 } from "./layout";
 export {
   buildMeritCardInputFromState,
@@ -26,6 +28,8 @@ export {
   CARD_LOGICAL_HEIGHT,
   CARD_LOGICAL_WIDTH,
   formatCount,
+  formatDurationMs,
+  formatTribulationWinRate,
   MAX_EXPORT_DPR,
   sanitizeDateKey,
 } from "./layout";

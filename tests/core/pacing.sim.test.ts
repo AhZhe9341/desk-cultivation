@@ -237,7 +237,7 @@ describe("21-day worker pacing simulation", () => {
     expect(balanced.ascensionDay).toBeGreaterThanOrEqual(18);
     expect(balanced.ascensionDay).toBeLessThanOrEqual(26);
     expect(balanced.passedCount).toBe(REALM_STAGES.length);
-    expect(balanced.ownedCount).toBe(12);
+    expect(balanced.ownedCount).toBe(15);
     expect(balanced.finalState.reforgeStones).toBeGreaterThan(0);
 
     const reincarnated = dispatchAction(balanced.finalState, { type: "REINCARNATE" });
@@ -272,8 +272,8 @@ describe("21-day worker pacing simulation", () => {
     expect(meeting.ascensionDay).not.toBeNull();
     expect(heavy.passedCount).toBe(REALM_STAGES.length);
     expect(meeting.passedCount).toBe(REALM_STAGES.length);
-    expect(heavy.ownedCount).toBe(12);
-    expect(meeting.ownedCount).toBe(12);
+    expect(heavy.ownedCount).toBe(15);
+    expect(meeting.ownedCount).toBe(15);
     expect(heavy.ascensionDay ?? 99).toBeLessThan(20);
     expect(meeting.ascensionDay ?? 0).toBeGreaterThan(25);
   }, 15_000);
@@ -295,7 +295,7 @@ describe("21-day worker pacing simulation", () => {
     expect(overnightBalanced.ascensionDay).toBeGreaterThanOrEqual(18);
     expect(overnightBalanced.ascensionDay).toBeLessThanOrEqual(26);
     expect(overnightBalanced.passedCount).toBe(REALM_STAGES.length);
-    expect(overnightBalanced.ownedCount).toBe(12);
+    expect(overnightBalanced.ownedCount).toBe(15);
     assertNoNumericCorruption(overnightBalanced.finalState);
   }, 15_000);
 

@@ -5,6 +5,7 @@ export const EVENT_INPUT_PULSE_BATCH = "input-pulse://batch" as const;
 export const EVENT_INPUT_PULSE_STATUS = "input-pulse://status" as const;
 export const EVENT_OVERLAY_VISIBILITY = "overlay://visibility" as const;
 export const EVENT_OVERLAY_PANEL_VISIBILITY = "overlay://panel-visibility" as const;
+export const EVENT_OVERLAY_CYCLE_DISGUISE = "overlay://cycle-disguise" as const;
 
 export const CMD_GET_LISTENER_STATUS = "get_listener_status" as const;
 export const CMD_SET_LISTENER_PAUSED = "set_listener_paused" as const;

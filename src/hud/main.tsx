@@ -51,6 +51,7 @@ function FloatHudApp() {
       setTargetFps(nextFps);
 
       sfx.setVolume(nextSnap.preferences.volume);
+      sfx.setKeyEventsOnly(nextSnap.preferences.sfxKeyEventsOnly);
       sfx.setMuted(nextSnap.preferences.isMuted);
       sfx.setHidden(nextSnap.isBossHidden || nextFps === FPS_HIDDEN);
 
@@ -82,7 +83,11 @@ function FloatHudApp() {
           sfx.playThunder();
         } else if (ev.type === "tribulationResolved" && ev.passed) {
           sfx.playChime();
-        } else if (ev.type === "reincarnated") {
+        } else if (
+          ev.type === "reincarnated" ||
+          ev.type === "encounterSpawned" ||
+          ev.type === "encounterResolved"
+        ) {
           sfx.playChime();
         }
       }
@@ -111,6 +116,7 @@ function FloatHudApp() {
       setSnapshot(bootSnap);
       setTargetFps(host.runtime.getTargetFps());
       sfx.setVolume(bootSnap.preferences.volume);
+      sfx.setKeyEventsOnly(bootSnap.preferences.sfxKeyEventsOnly);
       sfx.setMuted(bootSnap.preferences.isMuted);
       if (bootSnap.game.dailyMerit.keys > 0 || bootSnap.game.stageIndex > 0) {
         setShowHint(false);

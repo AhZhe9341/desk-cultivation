@@ -1,6 +1,6 @@
 [package]
 name = "desk-cultivation"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2021"
 rust-version = "1.94"
 description = "工位飞升录 - 桌面只读键鼠脉冲修仙浮窗"

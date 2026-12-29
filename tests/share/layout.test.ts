@@ -8,6 +8,8 @@ import {
   CARD_LOGICAL_WIDTH,
   exportMeritCard,
   formatCount,
+  formatDurationMs,
+  formatTribulationWinRate,
   renderMeritCardPng,
   renderMeritCardPreviewUrl,
   sanitizeDateKey,
@@ -206,6 +208,17 @@ describe("merit-share layout model (pure, zero DOM)", () => {
     expect(model.sealText).toBe("工位飞升");
     expect(model.ascensionNote).not.toBeNull();
     expect(model.equipmentLine).toBe("青竹木剑 · 温润白玉 · 聚气草佩");
+    expect(model.trendPoints).toHaveLength(1);
+    expect(model.lifetimeSummary.collectionLabel).toBe("3/15");
+    expect(model.lifetimeSummary.tribulationWinRateLabel).toBe("--");
+    expect(model.lifetimeSummary.fastestAscensionLabel).toBe("--");
+
+    expect(formatTribulationWinRate(0, 0)).toBe("--");
+    expect(formatTribulationWinRate(3, 1)).toBe("75% (3/4)");
+    expect(formatDurationMs(null)).toBe("--");
+    expect(formatDurationMs(45 * 60_000)).toBe("45分钟");
+    expect(formatDurationMs((3 * 60 + 12) * 60_000)).toBe("3小时12分");
+    expect(formatDurationMs((2 * 24 + 5) * 3600_000)).toBe("2天5小时");
   });
 });
 

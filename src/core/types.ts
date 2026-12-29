@@ -4,6 +4,11 @@ export type RealmTier = "lianqi" | "zhuji" | "jindan";
 export type ArtifactSlot = "sword" | "jade" | "pendant";
 export type Rarity = "common" | "rare" | "epic" | "legendary";
 export type SubstatKind = "keyQiPct" | "idleQiPct" | "barrierPct" | "critStoneChance";
+export type ArtifactResonanceId =
+  "immortal_triad" | "profound_harmony" | "storm_ward" | "stillness_furnace";
+export type EncounterKind = "spirit_vein" | "heart_trial" | "ancient_relic";
+export type EncounterChoice = "primary" | "secondary";
+export type DaoTalentId = "breathingMethod" | "dreamScripture" | "thunderBody" | "artisanMaster";
 
 export type EngineErrorCode =
   | "INVALID_PULSE_BATCH"
@@ -13,7 +18,11 @@ export type EngineErrorCode =
   | "SLOT_MISMATCH"
   | "INSUFFICIENT_STONES"
   | "SHIELD_ON_COOLDOWN"
+  | "ENCOUNTER_UNAVAILABLE"
+  | "INSUFFICIENT_TALENT_POINTS"
+  | "TALENT_MAXED"
   | "SAVE_CORRUPTED"
+  | "SAVE_IMPORT_TOO_LARGE"
   | "UNSUPPORTED_SAVE_VERSION";
 
 export interface EngineError {
@@ -51,6 +60,12 @@ export interface ArtifactDefinition {
   readonly name: string;
   readonly slot: ArtifactSlot;
   readonly rarity: Rarity;
+  readonly summary: string;
+}
+
+export interface ArtifactResonance {
+  readonly id: ArtifactResonanceId;
+  readonly name: string;
   readonly summary: string;
 }
 
@@ -94,6 +109,30 @@ export interface ActiveOrb {
   readonly expiresAtMs: number;
 }
 
+export interface ActiveEncounter {
+  readonly encounterId: string;
+  readonly kind: EncounterKind;
+  readonly title: string;
+  readonly summary: string;
+  readonly primaryLabel: string;
+  readonly secondaryLabel: string;
+  readonly expiresAtMs: number;
+}
+
+export interface DaoTalentLevels {
+  readonly breathingMethod: number;
+  readonly dreamScripture: number;
+  readonly thunderBody: number;
+  readonly artisanMaster: number;
+}
+
+export interface DaoTalentDefinition {
+  readonly id: DaoTalentId;
+  readonly name: string;
+  readonly maxRank: number;
+  readonly summary: string;
+}
+
 export interface DailyMerit {
   readonly dateKey: string;
   readonly keys: number;
@@ -103,6 +142,20 @@ export interface DailyMerit {
   readonly stonesGained: number;
   readonly tribulationsPassed: number;
   readonly tribulationsFailed: number;
+}
+
+export type MeritHistoryEntry = DailyMerit;
+
+export interface LifetimeStats {
+  readonly totalKeys: number;
+  readonly totalClicks: number;
+  readonly totalScrolls: number;
+  readonly totalQiGained: number;
+  readonly totalTribulationsPassed: number;
+  readonly totalTribulationsFailed: number;
+  readonly encountersResolved: number;
+  readonly fastestAscensionMs: number | null;
+  readonly currentCycleStartedAtMs: number;
 }
 
 export interface GameState {
@@ -124,21 +177,28 @@ export interface GameState {
   readonly shieldCooldownSec: number;
   readonly shieldActiveSec: number;
   readonly swordIntentRemainingSec: number;
+  readonly returnFocusRemainingSec: number;
   readonly recentKeyTimestampsMs: readonly number[];
   readonly furnaceScrollCharge: number;
+  readonly reforgePityCount: number;
   readonly nextOrbCountdownSec: number;
+  readonly nextEncounterCountdownSec: number;
   readonly tokenBuckets: TokenBuckets;
   readonly equipped: EquippedArtifacts;
   readonly ownedArtifacts: Readonly<Record<string, OwnedArtifact>>;
   readonly tribulation: TribulationState | null;
   readonly activeOrb: ActiveOrb | null;
+  readonly activeEncounter: ActiveEncounter | null;
+  readonly talents: DaoTalentLevels;
   readonly dailyMerit: DailyMerit;
+  readonly meritHistory: readonly MeritHistoryEntry[];
+  readonly lifetimeStats: LifetimeStats;
 }
 
 export interface EngineEventMap {
   qiGained: {
     amount: number;
-    source: "key" | "click" | "scroll" | "idle" | "orb" | "reflect";
+    source: "key" | "click" | "scroll" | "idle" | "orb" | "reflect" | "encounter";
     isCrit: boolean;
   };
   agitatedChanged: { isAgitated: boolean };
@@ -164,6 +224,24 @@ export interface EngineEventMap {
     kind: "spirit_orb" | "inner_demon";
     expiresAtMs: number;
   };
+  encounterSpawned: {
+    encounterId: string;
+    kind: EncounterKind;
+    title: string;
+    expiresAtMs: number;
+  };
+  encounterResolved: {
+    encounterId: string;
+    kind: EncounterKind;
+    choice: EncounterChoice;
+    qiGained: number;
+    stonesGained: number;
+    reforgeStonesGained: number;
+  };
+  talentUpdated: {
+    talents: DaoTalentLevels;
+    availablePoints: number;
+  };
   reincarnated: { cycle: number; bonusPct: number };
 }
 
@@ -177,7 +255,7 @@ export interface StepOutput {
 }
 
 export interface TickOptions {
-  /** Set true on cold-start catch-up to apply 4h cap, 0.5x rate, and suppress orb spawns. */
+  /** Set true on cold-start catch-up to apply offline cap/rate and suppress orb/encounter spawns. */
   readonly isOffline?: boolean;
 }
 
@@ -188,8 +266,15 @@ export type EngineAction =
       readonly artifactId: ArtifactId;
     }
   | { readonly type: "CLICK_ORB"; readonly orbId: string }
+  | {
+      readonly type: "RESOLVE_ENCOUNTER";
+      readonly encounterId: string;
+      readonly choice: EncounterChoice;
+    }
   | { readonly type: "ACTIVATE_SHIELD" }
   | { readonly type: "REROLL_SUBSTATS"; readonly artifactId: ArtifactId }
+  | { readonly type: "ALLOCATE_TALENT"; readonly talentId: DaoTalentId }
+  | { readonly type: "RESET_TALENTS" }
   | { readonly type: "REINCARNATE" }
   | { readonly type: "RETRY_TRIBULATION" };
 

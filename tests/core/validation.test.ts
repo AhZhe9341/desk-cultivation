@@ -3,6 +3,8 @@ import {
   ARTIFACT_IDS,
   ARTIFACTS,
   BASE_IDLE_QI_PER_SEC,
+  ENCOUNTER_MIN_INTERVAL_SEC,
+  MAX_IMPORT_SAVE_BYTES,
   QI_PER_CLICK,
   QI_PER_KEY,
   QI_PER_SCROLL,
@@ -11,11 +13,14 @@ import {
   SUBSTAT_COUNT_BY_RARITY,
 } from "../../src/core/constants";
 import { nextRandom, randomInt, randomRange } from "../../src/core/rng";
+import { createDefaultTalents } from "../../src/core/talents";
 import type { GameState, RealmStageId, SaveEnvelopeV1, SaveRepository } from "../../src/core/types";
 import {
   computeSaveChecksum,
   createSaveEnvelope,
+  parseImportedSaveJson,
   parseSaveEnvelope,
+  serializeSaveForExport,
   validatePulseBatch,
 } from "../../src/core/validation";
 
@@ -39,9 +44,12 @@ function makeValidState(): GameState {
     shieldCooldownSec: 0,
     shieldActiveSec: 0,
     swordIntentRemainingSec: 0,
+    returnFocusRemainingSec: 0,
     recentKeyTimestampsMs: [],
     furnaceScrollCharge: 0,
+    reforgePityCount: 0,
     nextOrbCountdownSec: 600,
+    nextEncounterCountdownSec: ENCOUNTER_MIN_INTERVAL_SEC,
     tokenBuckets: { key: 6, click: 3, scroll: 1 },
     equipped: { ...STARTER_EQUIPPED },
     ownedArtifacts: {
@@ -51,6 +59,8 @@ function makeValidState(): GameState {
     },
     tribulation: null,
     activeOrb: null,
+    activeEncounter: null,
+    talents: createDefaultTalents(),
     dailyMerit: {
       dateKey: "2026-12-24",
       keys: 100,
@@ -60,6 +70,18 @@ function makeValidState(): GameState {
       stonesGained: 0,
       tribulationsPassed: 0,
       tribulationsFailed: 0,
+    },
+    meritHistory: [],
+    lifetimeStats: {
+      totalKeys: 100,
+      totalClicks: 20,
+      totalScrolls: 30,
+      totalQiGained: 170,
+      totalTribulationsPassed: 0,
+      totalTribulationsFailed: 0,
+      encountersResolved: 0,
+      fastestAscensionMs: null,
+      currentCycleStartedAtMs: 1_766_560_000_000,
     },
   };
 }
@@ -71,11 +93,11 @@ describe("core constants", () => {
     expect(totalQi).toBe(1_187_200);
   });
 
-  it("defines 12 artifacts evenly split across 3 slots with decoupled taixu seal", () => {
-    expect(ARTIFACTS).toHaveLength(12);
-    expect(ARTIFACTS.filter((a) => a.slot === "sword")).toHaveLength(4);
-    expect(ARTIFACTS.filter((a) => a.slot === "jade")).toHaveLength(4);
-    expect(ARTIFACTS.filter((a) => a.slot === "pendant")).toHaveLength(4);
+  it("defines 15 artifacts evenly split across 3 slots with decoupled taixu seal", () => {
+    expect(ARTIFACTS).toHaveLength(15);
+    expect(ARTIFACTS.filter((a) => a.slot === "sword")).toHaveLength(5);
+    expect(ARTIFACTS.filter((a) => a.slot === "jade")).toHaveLength(5);
+    expect(ARTIFACTS.filter((a) => a.slot === "pendant")).toHaveLength(5);
     expect(SUBSTAT_COUNT_BY_RARITY).toEqual({ common: 0, rare: 1, epic: 2, legendary: 2 });
 
     const taixu = ARTIFACTS.find((a) => a.id === ARTIFACT_IDS.taixuSlackerSeal);
@@ -167,8 +189,8 @@ describe("validatePulseBatch", () => {
   });
 });
 
-describe("parseSaveEnvelope", () => {
-  it("round-trips a valid envelope including active tribulation, orb, and substats", () => {
+describe("parseSaveEnvelope, legacy v0.1.x migration, and export/import", () => {
+  it("round-trips a valid envelope with tribulation, orb, encounter, and substats", () => {
     const base = makeValidState();
     const state: GameState = {
       ...base,
@@ -192,6 +214,15 @@ describe("parseSaveEnvelope", () => {
         bufferedQi: 50,
       },
       activeOrb: { orbId: "orb-1", kind: "spirit_orb", expiresAtMs: 1_766_560_025_000 },
+      activeEncounter: {
+        encounterId: "enc-1",
+        kind: "spirit_vein",
+        title: "灵脉波动",
+        summary: "地脉灵气微涌",
+        primaryLabel: "引灵入体",
+        secondaryLabel: "凝脉成石",
+        expiresAtMs: 1_766_560_045_000,
+      },
     };
     const envelope = createSaveEnvelope(state, 1_766_560_000_500);
     const serialized = JSON.stringify({
@@ -206,6 +237,71 @@ describe("parseSaveEnvelope", () => {
     if (parsed.ok) {
       expect(parsed.value.state.qi).toBe(120);
       expect(parsed.value.checksum).toBe(computeSaveChecksum(1, envelope.savedAtMs, state));
+    }
+  });
+
+  it("migrates verified v0.1.x saves and rejects tampered legacy saves", () => {
+    const full = makeValidState();
+    const legacyState: Record<string, unknown> = { ...full };
+    delete legacyState.returnFocusRemainingSec;
+    delete legacyState.reforgePityCount;
+    delete legacyState.nextEncounterCountdownSec;
+    delete legacyState.activeEncounter;
+    delete legacyState.talents;
+    delete legacyState.meritHistory;
+    delete legacyState.lifetimeStats;
+    legacyState.reincarnationCycle = 2;
+
+    const savedAtMs = 1_766_560_000_999;
+    const legacyChecksum = computeSaveChecksum(1, savedAtMs, legacyState as unknown as GameState);
+    const parsed = parseSaveEnvelope({
+      schemaVersion: 1,
+      savedAtMs,
+      checksum: legacyChecksum,
+      state: legacyState,
+    });
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.value.state.reincarnationCycle).toBe(2);
+      expect(parsed.value.state.talents).toEqual(createDefaultTalents());
+      expect(parsed.value.state.reforgePityCount).toBe(0);
+      expect(parsed.value.state.meritHistory).toEqual([]);
+      expect(parsed.value.state.lifetimeStats.totalKeys).toBe(100);
+      expect(parsed.value.checksum).toBe(computeSaveChecksum(1, savedAtMs, parsed.value.state));
+    }
+
+    const tamperedLegacy = parseSaveEnvelope({
+      schemaVersion: 1,
+      savedAtMs,
+      checksum: legacyChecksum,
+      state: { ...legacyState, qi: 999_999 },
+    });
+    expect(tamperedLegacy.ok).toBe(false);
+    if (!tamperedLegacy.ok) {
+      expect(tamperedLegacy.error.code).toBe("SAVE_CORRUPTED");
+    }
+  });
+
+  it("exports and imports save JSON with strict empty & byte-limit guards", () => {
+    const state = makeValidState();
+    const exported = serializeSaveForExport(state, 1_766_560_001_000);
+    const imported = parseImportedSaveJson(exported);
+    expect(imported.ok).toBe(true);
+    if (imported.ok) {
+      expect(imported.value.state).toEqual(state);
+    }
+
+    const emptyRes = parseImportedSaveJson("   ");
+    expect(emptyRes.ok).toBe(false);
+    if (!emptyRes.ok) {
+      expect(emptyRes.error.code).toBe("SAVE_CORRUPTED");
+    }
+
+    const huge = "a".repeat(MAX_IMPORT_SAVE_BYTES + 10);
+    const tooLarge = parseImportedSaveJson(huge);
+    expect(tooLarge.ok).toBe(false);
+    if (!tooLarge.ok) {
+      expect(tooLarge.error.code).toBe("SAVE_IMPORT_TOO_LARGE");
     }
   });
 
@@ -243,7 +339,7 @@ describe("parseSaveEnvelope", () => {
     }
   });
 
-  it("rejects saves with invalid equipped slot, unowned artifact, or bad dateKey", () => {
+  it("rejects invalid slot, unowned artifact, bad dateKey, or over-spent talents", () => {
     const state = makeValidState();
     const badSlot = createSaveEnvelope(
       { ...state, equipped: { ...state.equipped, sword: ARTIFACT_IDS.warmWhiteJade } },
@@ -262,9 +358,15 @@ describe("parseSaveEnvelope", () => {
       1000,
     );
     expect(parseSaveEnvelope(badDate).ok).toBe(false);
+
+    const badTalents = createSaveEnvelope(
+      { ...state, talents: { ...state.talents, breathingMethod: 1 } },
+      1000,
+    );
+    expect(parseSaveEnvelope(badTalents).ok).toBe(false);
   });
 
-  it("rejects saves with invalid tribulation, orb, or substat fields", () => {
+  it("rejects saves with invalid tribulation, orb, encounter, history, or substat fields", () => {
     const state = makeValidState();
     const badTrib = createSaveEnvelope(
       {
@@ -293,6 +395,23 @@ describe("parseSaveEnvelope", () => {
       1000,
     );
     expect(parseSaveEnvelope(badOrb).ok).toBe(false);
+
+    const badEncounter = createSaveEnvelope(
+      {
+        ...state,
+        activeEncounter: {
+          encounterId: "",
+          kind: "spirit_vein",
+          title: "灵脉波动",
+          summary: "",
+          primaryLabel: "a",
+          secondaryLabel: "b",
+          expiresAtMs: 1000,
+        },
+      },
+      1000,
+    );
+    expect(parseSaveEnvelope(badEncounter).ok).toBe(false);
 
     const badSubstat = createSaveEnvelope(
       {

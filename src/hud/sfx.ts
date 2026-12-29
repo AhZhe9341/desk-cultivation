@@ -114,6 +114,7 @@ export class SfxController {
   private readonly createContext: AudioContextFactory;
   private ctx: AudioContextLike | null = null;
   private isMuted = true;
+  private keyEventsOnly = false;
   private isHidden = false;
   private volume = 0.15;
   private lastWoodfishMs = -WOODFISH_MIN_INTERVAL_MS;
@@ -124,6 +125,14 @@ export class SfxController {
 
   get muted(): boolean {
     return this.isMuted;
+  }
+
+  get isKeyEventsOnly(): boolean {
+    return this.keyEventsOnly;
+  }
+
+  setKeyEventsOnly(enabled: boolean): void {
+    this.keyEventsOnly = enabled;
   }
 
   setVolume(volume: number): void {
@@ -160,7 +169,7 @@ export class SfxController {
 
   /** Soft wooden-fish pulse on keystroke bursts, rate-limited so typing never sounds busy. */
   playWoodfish(nowMs: number): boolean {
-    if (!this.canAudiblyPlay()) {
+    if (this.keyEventsOnly || !this.canAudiblyPlay()) {
       return false;
     }
     if (nowMs - this.lastWoodfishMs < WOODFISH_MIN_INTERVAL_MS) {

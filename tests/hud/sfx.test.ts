@@ -107,6 +107,23 @@ describe("SfxController muted-by-default Web Audio synthesis", () => {
     sfx.dispose();
   });
 
+  it("silences routine woodfish while preserving chime and thunder in key-events-only mode", () => {
+    const env = createFakeAudioEnv();
+    const sfx = new SfxController(env.factory);
+
+    sfx.setMuted(false);
+    sfx.setKeyEventsOnly(true);
+    expect(sfx.isKeyEventsOnly).toBe(true);
+    expect(sfx.playWoodfish(1000)).toBe(false);
+    expect(sfx.playChime()).toBe(true);
+    expect(sfx.playThunder()).toBe(true);
+    expect(env.stats().oscillatorStarts).toBe(3);
+
+    sfx.setKeyEventsOnly(false);
+    expect(sfx.playWoodfish(2000)).toBe(true);
+    expect(env.stats().oscillatorStarts).toBe(4);
+  });
+
   it("adapts a native browser AudioContext through wrapBrowserAudioContext cleanly", () => {
     const connectedTargets: unknown[] = [];
     const destination = { id: "dest" };

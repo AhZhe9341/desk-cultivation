@@ -1,4 +1,4 @@
-import type { HudPreferences } from "../shared/bridge-contracts";
+import type { DisguiseSkinId, HudPreferences } from "../shared/bridge-contracts";
 import { parseHudPreferencesPatch } from "../shared/bridge-contracts";
 
 export const MIN_HUD_OPACITY = 0.35;
@@ -7,12 +7,23 @@ export const MIN_SFX_VOLUME = 0;
 export const MAX_SFX_VOLUME = 1;
 export const DEFAULT_BOSS_SHORTCUT = "CommandOrControl+Alt+H";
 
+export const DISGUISE_SKINS: readonly {
+  readonly id: DisguiseSkinId;
+  readonly label: string;
+}[] = [
+  { id: "monitor", label: "监控条" },
+  { id: "ide", label: "IDE 状态栏" },
+  { id: "terminal", label: "终端日志" },
+];
+
 /** Workplace-safe defaults: muted on cold start, high-contrast capsule, fullscreen auto-hide on. */
 export const DEFAULT_HUD_PREFERENCES: HudPreferences = {
   isMuted: true,
+  sfxKeyEventsOnly: false,
   volume: 0.15,
   opacity: 0.95,
   isDisguised: false,
+  disguiseSkin: "monitor",
   isClickThroughLocked: false,
   autoHideFullscreen: true,
   bossShortcut: DEFAULT_BOSS_SHORTCUT,
@@ -41,6 +52,7 @@ export function mergeHudPreferences(
 
   return {
     isMuted: patch.isMuted ?? current.isMuted,
+    sfxKeyEventsOnly: patch.sfxKeyEventsOnly ?? current.sfxKeyEventsOnly,
     volume:
       patch.volume !== undefined
         ? roundTwoDecimals(clamp(patch.volume, MIN_SFX_VOLUME, MAX_SFX_VOLUME))
@@ -50,6 +62,7 @@ export function mergeHudPreferences(
         ? roundTwoDecimals(clamp(patch.opacity, MIN_HUD_OPACITY, MAX_HUD_OPACITY))
         : current.opacity,
     isDisguised: patch.isDisguised ?? current.isDisguised,
+    disguiseSkin: patch.disguiseSkin ?? current.disguiseSkin,
     isClickThroughLocked: patch.isClickThroughLocked ?? current.isClickThroughLocked,
     autoHideFullscreen: patch.autoHideFullscreen ?? current.autoHideFullscreen,
     bossShortcut: nextShortcut,
@@ -63,4 +76,18 @@ export function sanitizeHudPreferences(raw: unknown): HudPreferences {
     return DEFAULT_HUD_PREFERENCES;
   }
   return mergeHudPreferences(DEFAULT_HUD_PREFERENCES, patch);
+}
+
+/** Cycle disguise mode smoothly from tray menu: cultivator -> monitor -> ide -> terminal -> off. */
+export function getNextDisguiseCyclePatch(current: HudPreferences): Partial<HudPreferences> {
+  if (!current.isDisguised) {
+    return { isDisguised: true, disguiseSkin: "monitor" };
+  }
+  if (current.disguiseSkin === "monitor") {
+    return { isDisguised: true, disguiseSkin: "ide" };
+  }
+  if (current.disguiseSkin === "ide") {
+    return { isDisguised: true, disguiseSkin: "terminal" };
+  }
+  return { isDisguised: false, disguiseSkin: "monitor" };
 }

@@ -6,6 +6,7 @@ import {
   equipArtifact,
   getMeditationThresholdSec,
   processFurnaceScrolls,
+  RETURN_HEART_FOCUS_DURATION_SEC,
   reincarnateState,
   rerollArtifactSubstats,
   updateSwordIntentState,
@@ -16,9 +17,9 @@ import {
   BASE_IDLE_QI_PER_SEC,
   BASE_KEY_CAP_PER_SEC,
   CLICK_CAP_PER_SEC,
+  ENCOUNTER_MIN_INTERVAL_SEC,
   INJURY_QI_MULTIPLIER,
-  MAX_OFFLINE_SEC,
-  OFFLINE_QI_MULTIPLIER,
+  MAX_MERIT_HISTORY_DAYS,
   ORB_MAX_INTERVAL_SEC,
   ORB_MIN_INTERVAL_SEC,
   OVERFLOW_QI_MULTIPLIER,
@@ -29,7 +30,9 @@ import {
   STARTER_EQUIPPED,
   TRIBULATION_QI_BUFFER_RATIO,
 } from "./constants";
+import { advanceEncounterLifecycle, computeEncounterOutcome } from "./encounters";
 import { nextRandom, randomRange } from "./rng";
+import { allocateDaoTalent, createDefaultTalents, resetDaoTalents } from "./talents";
 import {
   activateShield,
   addTribulationKeyBarrier,
@@ -41,10 +44,13 @@ import {
 } from "./tribulation";
 import type {
   DailyMerit,
+  EncounterChoice,
   EngineAction,
   EngineEvent,
   EngineResult,
   GameState,
+  LifetimeStats,
+  MeritHistoryEntry,
   StepOutput,
   TickOptions,
   TokenBuckets,
@@ -55,7 +61,7 @@ const DATE_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const DEFAULT_SEED = 0x5f3759df;
 
 interface QiCredit {
-  readonly source: "key" | "click" | "scroll" | "orb";
+  readonly source: "key" | "click" | "scroll" | "orb" | "encounter";
   readonly amount: number;
   readonly isCrit: boolean;
 }
@@ -79,18 +85,45 @@ function emptyDailyMerit(dateKey: string): DailyMerit {
   };
 }
 
-function resolveDailyMerit(current: DailyMerit, dateKey?: string): DailyMerit {
-  if (dateKey !== undefined && dateKey !== current.dateKey && DATE_KEY_PATTERN.test(dateKey)) {
-    return emptyDailyMerit(dateKey);
-  }
-  return current;
+function emptyLifetimeStats(startedAtMs: number): LifetimeStats {
+  return {
+    totalKeys: 0,
+    totalClicks: 0,
+    totalScrolls: 0,
+    totalQiGained: 0,
+    totalTribulationsPassed: 0,
+    totalTribulationsFailed: 0,
+    encountersResolved: 0,
+    fastestAscensionMs: null,
+    currentCycleStartedAtMs: startedAtMs,
+  };
 }
 
-function computeDtSec(lastTickMs: number, nowMs: number): number {
+function resolveDailyMeritRollover(
+  current: DailyMerit,
+  history: readonly MeritHistoryEntry[],
+  dateKey?: string,
+): { readonly dailyMerit: DailyMerit; readonly meritHistory: readonly MeritHistoryEntry[] } {
+  if (dateKey !== undefined && dateKey !== current.dateKey && DATE_KEY_PATTERN.test(dateKey)) {
+    const filtered = history.filter((item) => item.dateKey !== current.dateKey);
+    const appended = [...filtered, current];
+    const trimmed =
+      appended.length > MAX_MERIT_HISTORY_DAYS
+        ? appended.slice(appended.length - MAX_MERIT_HISTORY_DAYS)
+        : appended;
+    return {
+      dailyMerit: emptyDailyMerit(dateKey),
+      meritHistory: trimmed,
+    };
+  }
+  return { dailyMerit: current, meritHistory: history };
+}
+
+function computeDtSec(lastTickMs: number, nowMs: number, maxOfflineSec: number): number {
   if (!Number.isFinite(nowMs) || nowMs <= lastTickMs) {
     return 0;
   }
-  return Math.min(MAX_OFFLINE_SEC, (nowMs - lastTickMs) / 1000);
+  return Math.min(maxOfflineSec, (nowMs - lastTickMs) / 1000);
 }
 
 function refillTokenBuckets(buckets: TokenBuckets, dtSec: number, keyCap: number): TokenBuckets {
@@ -116,7 +149,7 @@ function computeIdleQiGain(state: GameState, dtSec: number, isOffline: boolean):
   if (meditatingSec <= 0) {
     return 0;
   }
-  const offlineMult = isOffline ? OFFLINE_QI_MULTIPLIER : 1;
+  const offlineMult = isOffline ? mods.offlineQiMultiplier : 1;
   const effectiveIdleRate =
     BASE_IDLE_QI_PER_SEC * mods.idleQiMultiplier * mods.globalQiMultiplier * offlineMult;
   const injuredEndSec = Math.min(dtSec, state.injuryRemainingSec);
@@ -135,25 +168,28 @@ function advanceTimeInternal(
   options?: TickOptions,
 ): { readonly state: GameState; readonly events: EngineEvent[]; readonly dtSec: number } {
   const isOffline = options?.isOffline === true;
-  const dtSec = computeDtSec(state.lastTickMs, nowMs);
+  const mods = computeArtifactModifiers(state);
+  const dtSec = computeDtSec(state.lastTickMs, nowMs, mods.offlineMaxSec);
   const nextLastTickMs = Number.isFinite(nowMs)
     ? Math.max(state.lastTickMs, nowMs)
     : state.lastTickMs;
   const events: EngineEvent[] = [];
 
-  let dailyMerit = resolveDailyMerit(state.dailyMerit, dateKey);
+  const rollover = resolveDailyMeritRollover(state.dailyMerit, state.meritHistory, dateKey);
+  let dailyMerit = rollover.dailyMerit;
+  const meritHistory = rollover.meritHistory;
+
   if (dtSec <= 0) {
     if (dailyMerit === state.dailyMerit && nextLastTickMs === state.lastTickMs) {
       return { state, events, dtSec: 0 };
     }
     return {
-      state: { ...state, lastTickMs: nextLastTickMs, dailyMerit },
+      state: { ...state, lastTickMs: nextLastTickMs, dailyMerit, meritHistory },
       events,
       dtSec: 0,
     };
   }
 
-  const mods = computeArtifactModifiers(state);
   const nextAgitatedRemainingSec = Math.max(0, state.agitatedRemainingSec - dtSec);
   const nextIsAgitated = state.isAgitated && nextAgitatedRemainingSec > 0;
   if (state.isAgitated && !nextIsAgitated) {
@@ -169,21 +205,34 @@ function advanceTimeInternal(
   );
   events.push(...orbStep.events);
 
+  const encStep = advanceEncounterLifecycle(
+    { ...state, rngState: orbStep.rngState },
+    dtSec,
+    nextLastTickMs,
+    !isOffline,
+  );
+  events.push(...encStep.events);
+
   const sharedBuckets = refillTokenBuckets(state.tokenBuckets, dtSec, mods.keyCapPerSec);
+  const nextReturnFocusRemainingSec = Math.max(0, state.returnFocusRemainingSec - dtSec);
 
   if (state.tribulation !== null) {
     const preTribState: GameState = {
       ...state,
       lastTickMs: nextLastTickMs,
-      rngState: orbStep.rngState,
+      rngState: encStep.rngState,
       activeOrb: orbStep.activeOrb,
       nextOrbCountdownSec: orbStep.nextOrbCountdownSec,
+      activeEncounter: encStep.activeEncounter,
+      nextEncounterCountdownSec: encStep.nextEncounterCountdownSec,
       isAgitated: nextIsAgitated,
       agitatedRemainingSec: nextIsAgitated ? nextAgitatedRemainingSec : 0,
       shieldCooldownSec: Math.max(0, state.shieldCooldownSec - dtSec),
       swordIntentRemainingSec: Math.max(0, state.swordIntentRemainingSec - dtSec),
+      returnFocusRemainingSec: nextReturnFocusRemainingSec,
       tokenBuckets: sharedBuckets,
       dailyMerit,
+      meritHistory,
     };
     const tribStep = advanceTribulation(preTribState, dtSec);
     events.push(...tribStep.events);
@@ -198,9 +247,11 @@ function advanceTimeInternal(
   let nextState: GameState = {
     ...state,
     lastTickMs: nextLastTickMs,
-    rngState: orbStep.rngState,
+    rngState: encStep.rngState,
     activeOrb: orbStep.activeOrb,
     nextOrbCountdownSec: orbStep.nextOrbCountdownSec,
+    activeEncounter: encStep.activeEncounter,
+    nextEncounterCountdownSec: encStep.nextEncounterCountdownSec,
     isMeditating: nextIsMeditating,
     idleElapsedSec: nextIdleElapsedSec,
     isAgitated: nextIsAgitated,
@@ -209,8 +260,10 @@ function advanceTimeInternal(
     shieldCooldownSec: Math.max(0, state.shieldCooldownSec - dtSec),
     shieldActiveSec: Math.max(0, state.shieldActiveSec - dtSec),
     swordIntentRemainingSec: Math.max(0, state.swordIntentRemainingSec - dtSec),
+    returnFocusRemainingSec: nextReturnFocusRemainingSec,
     tokenBuckets: sharedBuckets,
     dailyMerit,
+    meritHistory,
   };
 
   if (idleQi > 0) {
@@ -226,8 +279,15 @@ function advanceTimeInternal(
         state.qi +
         Math.min(stage.qiRequired * TRIBULATION_QI_BUFFER_RATIO, overflow);
       dailyMerit = { ...dailyMerit, qiGained: dailyMerit.qiGained + credited };
+      const nextLifetime: LifetimeStats = {
+        ...nextState.lifetimeStats,
+        totalQiGained: nextState.lifetimeStats.totalQiGained + credited,
+      };
       events.push({ type: "qiGained", amount: credited, source: "idle", isCrit: false });
-      const started = startTribulation({ ...nextState, dailyMerit }, overflow);
+      const started = startTribulation(
+        { ...nextState, dailyMerit, lifetimeStats: nextLifetime },
+        overflow,
+      );
       events.push(...started.events);
       nextState = started.state;
     } else if (!state.isAscensionReady) {
@@ -235,13 +295,29 @@ function advanceTimeInternal(
       const credited = Math.min(Math.max(0, maxAllowedTotal - state.qi), idleQi);
       if (credited > 0) {
         dailyMerit = { ...dailyMerit, qiGained: dailyMerit.qiGained + credited };
+        nextState = {
+          ...nextState,
+          qi: state.qi + credited,
+          dailyMerit,
+          lifetimeStats: {
+            ...nextState.lifetimeStats,
+            totalQiGained: nextState.lifetimeStats.totalQiGained + credited,
+          },
+        };
         events.push({ type: "qiGained", amount: credited, source: "idle", isCrit: false });
-        nextState = { ...nextState, qi: state.qi + credited, dailyMerit };
       }
     } else {
       dailyMerit = { ...dailyMerit, qiGained: dailyMerit.qiGained + idleQi };
       events.push({ type: "qiGained", amount: idleQi, source: "idle", isCrit: false });
-      nextState = { ...nextState, qi: rawNextQi, dailyMerit };
+      nextState = {
+        ...nextState,
+        qi: rawNextQi,
+        dailyMerit,
+        lifetimeStats: {
+          ...nextState.lifetimeStats,
+          totalQiGained: nextState.lifetimeStats.totalQiGained + idleQi,
+        },
+      };
     }
   }
 
@@ -273,9 +349,12 @@ export function createInitialState(input: CreateInitialStateInput): GameState {
     shieldCooldownSec: 0,
     shieldActiveSec: 0,
     swordIntentRemainingSec: 0,
+    returnFocusRemainingSec: 0,
     recentKeyTimestampsMs: [],
     furnaceScrollCharge: 0,
+    reforgePityCount: 0,
     nextOrbCountdownSec: orbRoll.value,
+    nextEncounterCountdownSec: ENCOUNTER_MIN_INTERVAL_SEC,
     tokenBuckets: {
       key: BASE_KEY_CAP_PER_SEC,
       click: CLICK_CAP_PER_SEC,
@@ -289,7 +368,11 @@ export function createInitialState(input: CreateInitialStateInput): GameState {
     },
     tribulation: null,
     activeOrb: null,
+    activeEncounter: null,
+    talents: createDefaultTalents(),
     dailyMerit: emptyDailyMerit(input.dateKey),
+    meritHistory: [],
+    lifetimeStats: emptyLifetimeStats(safeNowMs),
   };
 }
 
@@ -301,7 +384,7 @@ export function resetBatchCursor(state: GameState): GameState {
   return { ...state, lastBatchId: 0 };
 }
 
-/** Advance timers, token buckets, meditation idle Qi, orbs, tribulation, and date rollover. */
+/** Advance timers, token buckets, meditation idle Qi, orbs, encounters, tribulation, and rollover. */
 export function tick(
   state: GameState,
   nowMs: number,
@@ -353,6 +436,10 @@ function applyQiOutsideTribulation(
         ...state,
         qi: state.qi + totalGain,
         dailyMerit: { ...state.dailyMerit, qiGained: state.dailyMerit.qiGained + totalGain },
+        lifetimeStats: {
+          ...state.lifetimeStats,
+          totalQiGained: state.lifetimeStats.totalQiGained + totalGain,
+        },
       },
       events,
     };
@@ -386,6 +473,10 @@ function applyQiOutsideTribulation(
     ...state,
     qi: nextQi,
     dailyMerit: { ...state.dailyMerit, qiGained: state.dailyMerit.qiGained + totalGain },
+    lifetimeStats: {
+      ...state.lifetimeStats,
+      totalQiGained: state.lifetimeStats.totalQiGained + totalGain,
+    },
   };
 
   const canBreakthrough = state.injuryRemainingSec === 0;
@@ -438,6 +529,76 @@ function clickActiveOrb(state: GameState, orbId: string): EngineResult<StepOutpu
   return { ok: true, value: applied };
 }
 
+function resolveEncounterAction(
+  state: GameState,
+  encounterId: string,
+  choice: EncounterChoice,
+): EngineResult<StepOutput> {
+  const mods = computeArtifactModifiers(state);
+  const outcomeRes = computeEncounterOutcome(
+    state,
+    encounterId,
+    choice,
+    mods.globalQiMultiplier,
+    mods.idleQiMultiplier,
+    mods.stoneRewardMultiplier,
+  );
+  if (!outcomeRes.ok) {
+    return outcomeRes;
+  }
+
+  const outcome = outcomeRes.value;
+  const events: EngineEvent[] = [];
+  const shouldClearAgitation = outcome.clearAgitation && state.isAgitated;
+  if (shouldClearAgitation) {
+    events.push({ type: "agitatedChanged", isAgitated: false });
+  }
+
+  const nextBase: GameState = {
+    ...state,
+    activeEncounter: null,
+    spiritStones: state.spiritStones + outcome.stonesGained,
+    reforgeStones: state.reforgeStones + outcome.reforgeStonesGained,
+    reforgePityCount: state.reforgePityCount + outcome.pityGain,
+    isAgitated: shouldClearAgitation ? false : state.isAgitated,
+    agitatedRemainingSec: shouldClearAgitation ? 0 : state.agitatedRemainingSec,
+    dailyMerit: {
+      ...state.dailyMerit,
+      stonesGained: state.dailyMerit.stonesGained + outcome.stonesGained,
+    },
+    lifetimeStats: {
+      ...state.lifetimeStats,
+      encountersResolved: state.lifetimeStats.encountersResolved + 1,
+    },
+  };
+
+  const credits: QiCredit[] =
+    outcome.qiAmount > 0 ? [{ source: "encounter", amount: outcome.qiAmount, isCrit: false }] : [];
+  const applied =
+    credits.length > 0
+      ? nextBase.tribulation !== null
+        ? applyQiDuringTribulation(nextBase, credits, 0)
+        : applyQiOutsideTribulation(nextBase, credits, true)
+      : { state: nextBase, events: [] };
+
+  const actualQi = applied.events
+    .filter((ev) => ev.type === "qiGained")
+    .reduce((sum, ev) => sum + ev.amount, 0);
+
+  events.push(...applied.events);
+  events.push({
+    type: "encounterResolved",
+    encounterId,
+    kind: outcome.kind,
+    choice,
+    qiGained: actualQi,
+    stonesGained: outcome.stonesGained,
+    reforgeStonesGained: outcome.reforgeStonesGained,
+  });
+
+  return { ok: true, value: { state: applied.state, events } };
+}
+
 /** Validate and apply a read-only input pulse batch with idempotency, soft caps, and artifacts. */
 export function applyPulseBatch(
   state: GameState,
@@ -465,9 +626,19 @@ export function applyPulseBatch(
   const current = advanced.state;
   const events = advanced.events;
 
-  const intentState = updateSwordIntentState(current, batch.keys, current.lastTickMs);
-  const mods = computeArtifactModifiers(current, intentState.swordIntentRemainingSec > 0);
   const hasInput = batch.keys > 0 || batch.clicks > 0 || batch.scrolls > 0;
+  const triggeredReturnFocus =
+    hasInput && current.isMeditating && current.equipped.jade === ARTIFACT_IDS.returnHeartJade;
+  const nextReturnFocusRemainingSec = triggeredReturnFocus
+    ? RETURN_HEART_FOCUS_DURATION_SEC
+    : current.returnFocusRemainingSec;
+
+  const intentState = updateSwordIntentState(current, batch.keys, current.lastTickMs);
+  const mods = computeArtifactModifiers(
+    current,
+    intentState.swordIntentRemainingSec > 0,
+    nextReturnFocusRemainingSec > 0,
+  );
   const injuryMultiplier = current.injuryRemainingSec > 0 ? INJURY_QI_MULTIPLIER : 1;
 
   const fullKeys = Math.min(batch.keys, current.tokenBuckets.key);
@@ -534,6 +705,7 @@ export function applyPulseBatch(
     isAgitated: nextIsAgitated,
     agitatedRemainingSec: nextAgitatedRemainingSec,
     swordIntentRemainingSec: intentState.swordIntentRemainingSec,
+    returnFocusRemainingSec: nextReturnFocusRemainingSec,
     recentKeyTimestampsMs: intentState.recentKeyTimestampsMs,
     furnaceScrollCharge: furnace.nextCharge,
     tokenBuckets: {
@@ -547,6 +719,12 @@ export function applyPulseBatch(
       clicks: current.dailyMerit.clicks + batch.clicks,
       scrolls: current.dailyMerit.scrolls + batch.scrolls,
       stonesGained: current.dailyMerit.stonesGained + bonusStones,
+    },
+    lifetimeStats: {
+      ...current.lifetimeStats,
+      totalKeys: current.lifetimeStats.totalKeys + batch.keys,
+      totalClicks: current.lifetimeStats.totalClicks + batch.clicks,
+      totalScrolls: current.lifetimeStats.totalScrolls + batch.scrolls,
     },
   };
 
@@ -566,7 +744,7 @@ export function applyPulseBatch(
   return { ok: true, value: { state: applied.state, events } };
 }
 
-/** Dispatch player-triggered domain actions across tribulation, artifacts, orbs, and cycle. */
+/** Dispatch player-triggered domain actions across tribulation, artifacts, encounters, and cycle. */
 export function dispatchAction(state: GameState, action: EngineAction): EngineResult<StepOutput> {
   switch (action.type) {
     case "ACTIVATE_SHIELD":
@@ -577,8 +755,14 @@ export function dispatchAction(state: GameState, action: EngineAction): EngineRe
       return equipArtifact(state, action.slot, action.artifactId);
     case "CLICK_ORB":
       return clickActiveOrb(state, action.orbId);
+    case "RESOLVE_ENCOUNTER":
+      return resolveEncounterAction(state, action.encounterId, action.choice);
     case "REROLL_SUBSTATS":
       return rerollArtifactSubstats(state, action.artifactId);
+    case "ALLOCATE_TALENT":
+      return allocateDaoTalent(state, action.talentId);
+    case "RESET_TALENTS":
+      return resetDaoTalents(state);
     case "REINCARNATE":
       return reincarnateState(state);
   }

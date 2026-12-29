@@ -1,5 +1,5 @@
-import type { DailyMerit, GameState, Rarity } from "../core";
-import { ARTIFACTS_BY_ID, getCurrentStage } from "../core";
+import type { DailyMerit, GameState, LifetimeStats, MeritHistoryEntry, Rarity } from "../core";
+import { ARTIFACTS, ARTIFACTS_BY_ID, getCurrentStage } from "../core";
 
 export const CARD_LOGICAL_WIDTH = 480;
 export const CARD_LOGICAL_HEIGHT = 640;
@@ -41,11 +41,30 @@ export interface MeritCardInput {
   readonly reincarnationCycle: number;
   readonly equippedNames: readonly MeritEquippedItem[];
   readonly isAscensionReady: boolean;
+  readonly meritHistory?: readonly MeritHistoryEntry[];
+  readonly lifetimeStats?: LifetimeStats;
+  readonly collectionOwned?: number;
+  readonly collectionTotal?: number;
 }
 
 export interface MeritCardStat {
   readonly label: string;
   readonly value: string;
+}
+
+export interface MeritTrendPoint {
+  readonly dateKey: string;
+  readonly shortLabel: string;
+  readonly qiGained: number;
+  readonly ratio: number;
+}
+
+export interface MeritLifetimeSummary {
+  readonly weeklyQiLabel: string;
+  readonly monthlyQiLabel: string;
+  readonly tribulationWinRateLabel: string;
+  readonly collectionLabel: string;
+  readonly fastestAscensionLabel: string;
 }
 
 export interface MeritCardModel {
@@ -54,6 +73,8 @@ export interface MeritCardModel {
   readonly ascensionNote: string | null;
   readonly headline: string;
   readonly stats: readonly MeritCardStat[];
+  readonly trendPoints: readonly MeritTrendPoint[];
+  readonly lifetimeSummary: MeritLifetimeSummary;
   readonly sealText: string;
   readonly equipmentLine: string;
   readonly footerNotice: string;
@@ -89,10 +110,52 @@ export function formatCount(value: number): string {
   return String(whole).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
 
+/** Format an ascension duration in milliseconds into concise Chinese duration text. */
+export function formatDurationMs(durationMs: number | null | undefined): string {
+  if (durationMs === null || durationMs === undefined || !Number.isFinite(durationMs)) {
+    return "--";
+  }
+  if (durationMs < 0) {
+    return "--";
+  }
+  const totalMinutes = Math.max(1, Math.round(durationMs / 60_000));
+  if (totalMinutes < 60) {
+    return `${totalMinutes}分钟`;
+  }
+  const totalHours = Math.floor(totalMinutes / 60);
+  const remMinutes = totalMinutes % 60;
+  if (totalHours < 24) {
+    return remMinutes > 0 ? `${totalHours}小时${remMinutes}分` : `${totalHours}小时`;
+  }
+  const days = Math.floor(totalHours / 24);
+  const remHours = totalHours % 24;
+  return remHours > 0 ? `${days}天${remHours}小时` : `${days}天`;
+}
+
+/** Format cumulative tribulation success rate safely without division-by-zero or NaN%. */
+export function formatTribulationWinRate(passed: number, failed: number): string {
+  const safePassed = Number.isFinite(passed) ? Math.max(0, Math.floor(passed)) : 0;
+  const safeFailed = Number.isFinite(failed) ? Math.max(0, Math.floor(failed)) : 0;
+  const total = safePassed + safeFailed;
+  if (total <= 0) {
+    return "--";
+  }
+  const pct = Math.round((safePassed / total) * 100);
+  return `${pct}% (${safePassed}/${total})`;
+}
+
 /** Sanitize dateKey so generated filenames never contain path separators or traversal chars. */
 export function sanitizeDateKey(rawDateKey: string): string {
   const trimmed = rawDateKey.trim();
   return DATE_KEY_RE.test(trimmed) ? trimmed : "unknown-date";
+}
+
+function shortDateLabel(dateKey: string): string {
+  const safe = sanitizeDateKey(dateKey);
+  if (safe === "unknown-date") {
+    return "--";
+  }
+  return safe.slice(5);
 }
 
 function formatCycleSuffix(reincarnationCycle: number): string {
@@ -164,6 +227,71 @@ function pickSealText(input: MeritCardInput): string {
   return "摸鱼得道";
 }
 
+function buildTrendAndLifetime(input: MeritCardInput): {
+  readonly trendPoints: readonly MeritTrendPoint[];
+  readonly lifetimeSummary: MeritLifetimeSummary;
+} {
+  const history = input.meritHistory ?? [];
+  const combined: readonly DailyMerit[] = [
+    ...history.filter((entry) => entry.dateKey !== input.dailyMerit.dateKey),
+    input.dailyMerit,
+  ];
+  const last7 = combined.slice(-7);
+  const last30 = combined.slice(-30);
+
+  let maxQi = 0;
+  for (const day of last7) {
+    if (Number.isFinite(day.qiGained) && day.qiGained > maxQi) {
+      maxQi = day.qiGained;
+    }
+  }
+
+  const trendPoints: MeritTrendPoint[] = last7.map((day) => {
+    const safeQi = Number.isFinite(day.qiGained) ? Math.max(0, day.qiGained) : 0;
+    const ratio = maxQi > 0 ? Math.min(1, Math.max(0.08, safeQi / maxQi)) : 0.08;
+    return {
+      dateKey: sanitizeDateKey(day.dateKey),
+      shortLabel: shortDateLabel(day.dateKey),
+      qiGained: Math.floor(safeQi),
+      ratio,
+    };
+  });
+
+  const weeklyQi = last7.reduce(
+    (sum, item) => sum + (Number.isFinite(item.qiGained) ? Math.max(0, item.qiGained) : 0),
+    0,
+  );
+  const monthlyQi = last30.reduce(
+    (sum, item) => sum + (Number.isFinite(item.qiGained) ? Math.max(0, item.qiGained) : 0),
+    0,
+  );
+
+  const lifetimePassed =
+    input.lifetimeStats?.totalTribulationsPassed ?? input.dailyMerit.tribulationsPassed;
+  const lifetimeFailed =
+    input.lifetimeStats?.totalTribulationsFailed ?? input.dailyMerit.tribulationsFailed;
+
+  const totalCatalog =
+    input.collectionTotal !== undefined && input.collectionTotal > 0
+      ? Math.floor(input.collectionTotal)
+      : ARTIFACTS.length;
+  const ownedCatalog =
+    input.collectionOwned !== undefined && input.collectionOwned >= 0
+      ? Math.min(totalCatalog, Math.floor(input.collectionOwned))
+      : Math.min(totalCatalog, input.equippedNames.length);
+
+  return {
+    trendPoints,
+    lifetimeSummary: {
+      weeklyQiLabel: formatCount(weeklyQi),
+      monthlyQiLabel: formatCount(monthlyQi),
+      tribulationWinRateLabel: formatTribulationWinRate(lifetimePassed, lifetimeFailed),
+      collectionLabel: `${ownedCatalog}/${totalCatalog}`,
+      fastestAscensionLabel: formatDurationMs(input.lifetimeStats?.fastestAscensionMs),
+    },
+  };
+}
+
 /** Build a pure, PII-free `MeritCardModel` ready for Canvas rendering or preview. */
 export function buildMeritCardModel(input: MeritCardInput): MeritCardModel {
   const safeDate = sanitizeDateKey(input.dailyMerit.dateKey);
@@ -186,15 +314,19 @@ export function buildMeritCardModel(input: MeritCardInput): MeritCardModel {
     { label: "渡劫战绩", value: `胜 ${passed} / 败 ${failed}` },
   ];
 
+  const { trendPoints, lifetimeSummary } = buildTrendAndLifetime(input);
+
   return {
     dateLabel: safeDate,
     realmBadge,
     ascensionNote: input.isAscensionReady ? "金丹大成 · 可随时兵解重修" : null,
     headline: pickHeadline(input, safeDate),
     stats,
+    trendPoints,
+    lifetimeSummary,
     sealText: pickSealText(input),
     equipmentLine,
-    footerNotice: "纯本地计数 · 零键值留存 · 零联网",
+    footerNotice: "纯本地计数 · 零键值留存 · 离线战报",
     filename: `merit-${safeDate}.png`,
   };
 }
@@ -218,5 +350,9 @@ export function buildMeritCardInputFromState(state: GameState): MeritCardInput {
     reincarnationCycle: state.reincarnationCycle,
     equippedNames,
     isAscensionReady: state.isAscensionReady,
+    meritHistory: state.meritHistory,
+    lifetimeStats: state.lifetimeStats,
+    collectionOwned: Object.keys(state.ownedArtifacts).length,
+    collectionTotal: ARTIFACTS.length,
   };
 }

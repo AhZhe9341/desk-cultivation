@@ -1,4 +1,13 @@
-import type { ArtifactId, ArtifactSlot, EngineAction, EngineError, GameState } from "../core/types";
+import { DAO_TALENT_IDS } from "../core/constants";
+import type {
+  ArtifactId,
+  ArtifactSlot,
+  DaoTalentId,
+  EncounterChoice,
+  EngineAction,
+  EngineError,
+  GameState,
+} from "../core/types";
 import type { ListenerStatus } from "./ipc-contracts";
 
 export const WINDOW_FLOAT_HUD = "float-hud" as const;
@@ -8,11 +17,15 @@ export const EVENT_HUD_SNAPSHOT = "hud://snapshot" as const;
 export const EVENT_PANEL_COMMAND = "panel://command" as const;
 export const EVENT_PANEL_ACK = "panel://ack" as const;
 
+export type DisguiseSkinId = "monitor" | "ide" | "terminal";
+
 export interface HudPreferences {
   readonly isMuted: boolean;
+  readonly sfxKeyEventsOnly: boolean;
   readonly volume: number;
   readonly opacity: number;
   readonly isDisguised: boolean;
+  readonly disguiseSkin: DisguiseSkinId;
   readonly isClickThroughLocked: boolean;
   readonly autoHideFullscreen: boolean;
   readonly bossShortcut: string;
@@ -32,6 +45,7 @@ export type PanelCommand =
   | { readonly type: "ENGINE_ACTION"; readonly action: EngineAction }
   | { readonly type: "UPDATE_PREFERENCES"; readonly patch: Partial<HudPreferences> }
   | { readonly type: "REQUEST_SNAPSHOT" }
+  | { readonly type: "IMPORT_SAVE_JSON"; readonly rawJson: string }
   | { readonly type: "RESET_SAVE_DATA" };
 
 export interface PanelCommandEnvelope {
@@ -46,6 +60,9 @@ export interface PanelCommandAck {
 }
 
 const VALID_SLOTS: ReadonlySet<string> = new Set<string>(["sword", "jade", "pendant"]);
+const VALID_TALENTS: ReadonlySet<string> = new Set<string>(DAO_TALENT_IDS);
+const VALID_CHOICES: ReadonlySet<string> = new Set<string>(["primary", "secondary"]);
+const VALID_DISGUISE_SKINS: ReadonlySet<string> = new Set<string>(["monitor", "ide", "terminal"]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -62,6 +79,27 @@ function parseEngineAction(raw: unknown): EngineAction | null {
       return { type: "REINCARNATE" };
     case "RETRY_TRIBULATION":
       return { type: "RETRY_TRIBULATION" };
+    case "RESET_TALENTS":
+      return { type: "RESET_TALENTS" };
+    case "ALLOCATE_TALENT":
+      if (typeof raw.talentId === "string" && VALID_TALENTS.has(raw.talentId)) {
+        return { type: "ALLOCATE_TALENT", talentId: raw.talentId as DaoTalentId };
+      }
+      return null;
+    case "RESOLVE_ENCOUNTER":
+      if (
+        typeof raw.encounterId === "string" &&
+        raw.encounterId.length > 0 &&
+        typeof raw.choice === "string" &&
+        VALID_CHOICES.has(raw.choice)
+      ) {
+        return {
+          type: "RESOLVE_ENCOUNTER",
+          encounterId: raw.encounterId,
+          choice: raw.choice as EncounterChoice,
+        };
+      }
+      return null;
     case "CLICK_ORB":
       if (typeof raw.orbId === "string" && raw.orbId.length > 0) {
         return { type: "CLICK_ORB", orbId: raw.orbId };
@@ -98,9 +136,11 @@ export function parseHudPreferencesPatch(raw: unknown): Partial<HudPreferences> 
   }
   const patch: {
     isMuted?: boolean;
+    sfxKeyEventsOnly?: boolean;
     volume?: number;
     opacity?: number;
     isDisguised?: boolean;
+    disguiseSkin?: DisguiseSkinId;
     isClickThroughLocked?: boolean;
     autoHideFullscreen?: boolean;
     bossShortcut?: string;
@@ -109,6 +149,10 @@ export function parseHudPreferencesPatch(raw: unknown): Partial<HudPreferences> 
   if (raw.isMuted !== undefined) {
     if (typeof raw.isMuted !== "boolean") return null;
     patch.isMuted = raw.isMuted;
+  }
+  if (raw.sfxKeyEventsOnly !== undefined) {
+    if (typeof raw.sfxKeyEventsOnly !== "boolean") return null;
+    patch.sfxKeyEventsOnly = raw.sfxKeyEventsOnly;
   }
   if (raw.volume !== undefined) {
     if (typeof raw.volume !== "number" || !Number.isFinite(raw.volume)) return null;
@@ -121,6 +165,12 @@ export function parseHudPreferencesPatch(raw: unknown): Partial<HudPreferences> 
   if (raw.isDisguised !== undefined) {
     if (typeof raw.isDisguised !== "boolean") return null;
     patch.isDisguised = raw.isDisguised;
+  }
+  if (raw.disguiseSkin !== undefined) {
+    if (typeof raw.disguiseSkin !== "string" || !VALID_DISGUISE_SKINS.has(raw.disguiseSkin)) {
+      return null;
+    }
+    patch.disguiseSkin = raw.disguiseSkin as DisguiseSkinId;
   }
   if (raw.isClickThroughLocked !== undefined) {
     if (typeof raw.isClickThroughLocked !== "boolean") return null;
@@ -156,6 +206,11 @@ export function parsePanelCommandEnvelope(raw: unknown): PanelCommandEnvelope | 
       return { requestId, command: { type: "REQUEST_SNAPSHOT" } };
     case "RESET_SAVE_DATA":
       return { requestId, command: { type: "RESET_SAVE_DATA" } };
+    case "IMPORT_SAVE_JSON":
+      if (typeof command.rawJson === "string" && command.rawJson.trim().length > 0) {
+        return { requestId, command: { type: "IMPORT_SAVE_JSON", rawJson: command.rawJson } };
+      }
+      return null;
     case "ENGINE_ACTION": {
       const action = parseEngineAction(command.action);
       if (action === null) return null;

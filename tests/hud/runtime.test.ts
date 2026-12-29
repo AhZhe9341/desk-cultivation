@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ARTIFACT_IDS, createInitialState } from "../../src/core";
+import { ARTIFACT_IDS, createInitialState, serializeSaveForExport } from "../../src/core";
 import {
   BASE_IDLE_QI_PER_SEC,
   CURRENT_SAVE_SCHEMA_VERSION,
@@ -7,7 +7,11 @@ import {
   OFFLINE_QI_MULTIPLIER,
 } from "../../src/core/constants";
 import type { EngineResult, GameState, SaveEnvelopeV1 } from "../../src/core/types";
-import { DEFAULT_HUD_PREFERENCES, sanitizeHudPreferences } from "../../src/hud/preferences";
+import {
+  DEFAULT_HUD_PREFERENCES,
+  getNextDisguiseCyclePatch,
+  sanitizeHudPreferences,
+} from "../../src/hud/preferences";
 import {
   FPS_ACTIVE,
   FPS_HIDDEN,
@@ -21,6 +25,7 @@ import {
   CORRUPTED_BACKUP_KEY,
   createMemoryKeyValueStore,
   ManagedSaveRepository,
+  PRE_IMPORT_BACKUP_KEY,
   SAVE_ENVELOPE_KEY,
 } from "../../src/hud/save-adapter";
 import type { AppSnapshot, PanelCommandAck } from "../../src/shared/bridge-contracts";
@@ -239,13 +244,39 @@ describe("HudRuntime cold-start, backup recovery, throttling, and panel bridge",
     });
     expect(runtime.getTargetFps()).toBe(FPS_HIDDEN);
 
+    const badImport = await runtime.handlePanelCommand({
+      requestId: "req-import-bad",
+      command: { type: "IMPORT_SAVE_JSON", rawJson: "{broken" },
+    });
+    expect(badImport.ok).toBe(false);
+    expect(badImport.error?.code).toBe("SAVE_CORRUPTED");
+
+    const importedState: GameState = {
+      ...createInitialState({ nowMs: START_MS, dateKey: "2026-12-29", seed: 99 }),
+      stageIndex: 5,
+      qi: 777,
+      lastBatchId: 42,
+    };
+    const validImport = await runtime.handlePanelCommand({
+      requestId: "req-import-ok",
+      command: {
+        type: "IMPORT_SAVE_JSON",
+        rawJson: serializeSaveForExport(importedState, START_MS),
+      },
+    });
+    expect(validImport.ok).toBe(true);
+    expect(runtime.getSnapshot().game.stageIndex).toBe(5);
+    expect(runtime.getSnapshot().game.qi).toBe(777);
+    expect(runtime.getSnapshot().game.lastBatchId).toBe(0);
+    expect(store.snapshot()[PRE_IMPORT_BACKUP_KEY]).toBeDefined();
+
     const resetAck = await runtime.handlePanelCommand({
       requestId: "req-4",
       command: { type: "RESET_SAVE_DATA" },
     });
     expect(resetAck.ok).toBe(true);
     expect(runtime.getSnapshot().game.qi).toBe(0);
-    expect(emittedAcks).toHaveLength(4);
+    expect(emittedAcks).toHaveLength(6);
   });
 
   it("boots cleanly when optional seed is omitted under exactOptionalPropertyTypes", async () => {
@@ -289,10 +320,50 @@ describe("HudRuntime cold-start, backup recovery, throttling, and panel bridge",
     });
     expect(parsePanelCommandAck({ requestId: "r1", ok: "yes" })).toBeNull();
 
-    expect(sanitizeHudPreferences({ opacity: 0.2, volume: -1, bossShortcut: "  " })).toEqual({
+    expect(
+      sanitizeHudPreferences({
+        opacity: 0.2,
+        volume: -1,
+        bossShortcut: "  ",
+        disguiseSkin: "ide",
+        sfxKeyEventsOnly: true,
+      }),
+    ).toEqual({
       ...DEFAULT_HUD_PREFERENCES,
       opacity: 0.35,
       volume: 0,
+      disguiseSkin: "ide",
+      sfxKeyEventsOnly: true,
     });
+
+    expect(sanitizeHudPreferences({ disguiseSkin: "invalid_skin" })).toEqual(
+      DEFAULT_HUD_PREFERENCES,
+    );
+
+    expect(getNextDisguiseCyclePatch(DEFAULT_HUD_PREFERENCES)).toEqual({
+      isDisguised: true,
+      disguiseSkin: "monitor",
+    });
+    expect(
+      getNextDisguiseCyclePatch({
+        ...DEFAULT_HUD_PREFERENCES,
+        isDisguised: true,
+        disguiseSkin: "monitor",
+      }),
+    ).toEqual({ isDisguised: true, disguiseSkin: "ide" });
+    expect(
+      getNextDisguiseCyclePatch({
+        ...DEFAULT_HUD_PREFERENCES,
+        isDisguised: true,
+        disguiseSkin: "ide",
+      }),
+    ).toEqual({ isDisguised: true, disguiseSkin: "terminal" });
+    expect(
+      getNextDisguiseCyclePatch({
+        ...DEFAULT_HUD_PREFERENCES,
+        isDisguised: true,
+        disguiseSkin: "terminal",
+      }),
+    ).toEqual({ isDisguised: false, disguiseSkin: "monitor" });
   });
 });

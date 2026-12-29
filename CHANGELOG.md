@@ -6,6 +6,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-29
+
+### Added
+
+- **Expanded Artifacts, Resonances & Reforge Pity (`src/core`)**: Expanded the catalog from 12 to 15 artifacts (`断劫青锋`, `归心静玉`, `灵枢玉佩`), added 4 set/rarity resonances (`三才仙鸣`, `玄仙同辉`, `雷霆镇岳`, `静极生丹`), and introduced deterministic substat reforge pity (guaranteed top-tier substat every 3 rerolls, accelerated by `灵枢玉佩` or `炼器大师`).
+- **Low-Distraction Encounters & Dao Fruit Talents (`src/core/encounters.ts`, `src/core/talents.ts`)**: Added 3 calm workplace encounters (`灵脉波动`, `心魔试炼`, `古修遗泽`) that auto-expire silently and stay suppressed offline/during tribulations, plus 4 allocatable Dao Fruit talent branches (`吐纳心法`, `大梦心经`, `雷劫金身`, `炼器大师`) earned on reincarnation with free resets.
+- **Multi-Disguise Skins & Tray Cycling (`src/hud/DisguiseSkin.tsx`, `src-tauri/src/overlay/tray.rs`)**: Added **IDE Status Bar** and **Minimal Terminal** disguise skins alongside the CPU/RAM monitor, selectable in Settings or cycled directly from the system tray menu (`切换伪装皮肤`).
+- **Key-Events-Only SFX Mode (`src/hud/sfx.ts`, `src/panel/tabs/SettingsTab.tsx`)**: Added an opt-in filter that silences routine typing woodfish ticks while keeping breakthrough, tribulation, orb, and encounter cues.
+- **Long-Term Merit Analytics & Upgraded Share Card (`src/share`, `src/panel/tabs/MeritTab.tsx`)**: Added 30-day rolling merit history and lifetime stats, rendering a 7-day Qi bar trend, weekly/monthly totals, cumulative tribulation win rate, artifact collection progress (`X/15`), and fastest ascension time on both the Merit tab and the `480 × 640` PNG card.
+- **Manual Save Export / Import & Opt-In Update Check (`src/core/validation.ts`, `src/shared/update-checker.ts`, `src/panel/tabs/SettingsTab.tsx`)**: Added verified JSON save export/import with 256 KB size guard, checksum verification, two-step confirmation, and automatic `save_pre_import_backup` rollback backup; added a manual on-demand GitHub Releases version check (strictly read-only, zero background polling).
+- **Artifact Comparison & Natal UI (`src/panel/tabs/NatalTab.tsx`)**: Added inline candidate artifact comparison with rarity delta tags and one-click equip, active resonance pills, reforge pity progress indicators, encounter resolution banner, and collapsible Dao Fruit talent allocation.
+
+### Changed
+
+- **Floating HUD Long-Value Clarity (`src/hud/FloatBar.tsx`, `src/hud/format.ts`)**: Added compact Qi formatting (`12.5k`, `320k`, `1.25m`), hover-compact sublines, and dynamic right padding so mid/late-game numbers never clash with the 4 hover SVG buttons.
+- **WCAG 2.2 AA Accessibility (`src/panel/theme.ts`, `src/panel/CavePanel.tsx`, `src/panel/tabs/MeritTab.tsx`)**: Improved light/dark contrast tokens (including legendary badges and dark solid accent/danger button labels), linked ARIA `tablist`/`tabpanel` attributes with roving `tabIndex`, and added modal Tab focus trapping with focus restoration on close.
+- **Dependency Maintenance (`.github/dependabot.yml`, `README.md`)**: Grouped weekly Dependabot updates by ecosystem to reduce concurrent CI cancellations, updated `windows-sys` to `0.101.0` with `Win32_Graphics_Gdi`, and added Windows download, SmartScreen, and `SHA256SUMS.txt` verification docs.
+
+### Fixed
+
+- Preserved seamless backward compatibility for `v0.1.x` saves in `parseSaveEnvelope` by validating legacy checksums first and backfilling new `v0.2.0` fields deterministically.
+- Resolved Biome CSS descending specificity warning in `index.html`.
+
 ## [0.1.1] - 2026-12-28
 
 ### Added
