@@ -45,6 +45,7 @@ export type PanelCommand =
   | { readonly type: "ENGINE_ACTION"; readonly action: EngineAction }
   | { readonly type: "UPDATE_PREFERENCES"; readonly patch: Partial<HudPreferences> }
   | { readonly type: "REQUEST_SNAPSHOT" }
+  | { readonly type: "IMPORT_SAVE_JSON"; readonly rawJson: string }
   | { readonly type: "RESET_SAVE_DATA" };
 
 export interface PanelCommandEnvelope {
@@ -205,6 +206,11 @@ export function parsePanelCommandEnvelope(raw: unknown): PanelCommandEnvelope | 
       return { requestId, command: { type: "REQUEST_SNAPSHOT" } };
     case "RESET_SAVE_DATA":
       return { requestId, command: { type: "RESET_SAVE_DATA" } };
+    case "IMPORT_SAVE_JSON":
+      if (typeof command.rawJson === "string" && command.rawJson.trim().length > 0) {
+        return { requestId, command: { type: "IMPORT_SAVE_JSON", rawJson: command.rawJson } };
+      }
+      return null;
     case "ENGINE_ACTION": {
       const action = parseEngineAction(command.action);
       if (action === null) return null;

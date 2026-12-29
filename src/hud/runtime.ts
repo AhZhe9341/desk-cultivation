@@ -2,6 +2,7 @@ import {
   applyPulseBatch,
   createInitialState,
   dispatchAction,
+  parseImportedSaveJson,
   resetBatchCursor,
   tick,
 } from "../core";
@@ -257,6 +258,25 @@ export class HudRuntime {
         const ack: PanelCommandAck = saved.ok
           ? { requestId, ok: true }
           : { requestId, ok: false, error: saved.error };
+        this.callbacks.onEmitAckToPanel?.(ack);
+        return ack;
+      }
+
+      case "IMPORT_SAVE_JSON": {
+        const parsed = parseImportedSaveJson(command.rawJson);
+        if (!parsed.ok) {
+          const ack: PanelCommandAck = { requestId, ok: false, error: parsed.error };
+          this.callbacks.onEmitAckToPanel?.(ack);
+          return ack;
+        }
+        const prevEnvelope = this.codec.encode(this.game, now);
+        await this.persistence.backupBeforeImport?.(prevEnvelope);
+        this.game = resetBatchCursor(parsed.value.state);
+        this.lastSaveError = null;
+        this.markDirty("important", now);
+        await this.flushSave();
+        this.commitChange([], true);
+        const ack: PanelCommandAck = { requestId, ok: true };
         this.callbacks.onEmitAckToPanel?.(ack);
         return ack;
       }

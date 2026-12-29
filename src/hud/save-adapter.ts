@@ -4,6 +4,7 @@ import { sanitizeHudPreferences } from "./preferences";
 
 export const SAVE_ENVELOPE_KEY = "save_envelope_v1" as const;
 export const CORRUPTED_BACKUP_KEY = "save_corrupted_backup" as const;
+export const PRE_IMPORT_BACKUP_KEY = "save_pre_import_backup" as const;
 export const PREFERENCES_KEY = "hud_preferences_v1" as const;
 
 /** Minimal async key-value backend matching `@tauri-apps/plugin-store` (`autoSave: false`). */
@@ -28,6 +29,7 @@ export interface CorruptedBackupRecord {
 export interface HudPersistence extends SaveRepository {
   loadPreferences(): Promise<HudPreferences>;
   savePreferences(prefs: HudPreferences): Promise<EngineResult<void>>;
+  backupBeforeImport?(envelope: SaveEnvelopeV1): Promise<void>;
 }
 
 export function createMemoryKeyValueStore(
@@ -163,6 +165,18 @@ export class ManagedSaveRepository implements HudPersistence {
           message: `保存存档失败：${detail}`,
         },
       };
+    }
+  }
+
+  async backupBeforeImport(envelope: SaveEnvelopeV1): Promise<void> {
+    try {
+      await this.store.set(PRE_IMPORT_BACKUP_KEY, {
+        backedUpAtMs: this.nowMs(),
+        envelope,
+      });
+      await this.store.save();
+    } catch {
+      // Best-effort safety backup prior to user-confirmed import.
     }
   }
 

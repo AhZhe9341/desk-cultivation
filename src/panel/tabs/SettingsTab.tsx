@@ -1,6 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { REALM_STAGES } from "../../core/constants";
+import { parseImportedSaveJson, serializeSaveForExport } from "../../core/validation";
 import { DISGUISE_SKINS } from "../../hud/preferences";
 import type { AppSnapshot, DisguiseSkinId, HudPreferences } from "../../shared/bridge-contracts";
+import type { UpdateCheckResult } from "../../shared/update-checker";
+import { CURRENT_APP_VERSION, checkForLatestRelease } from "../../shared/update-checker";
 import type { ShortcutUpdateOutcome } from "../panel-bridge";
 import type { PanelTheme } from "../theme";
 import {
@@ -8,6 +12,9 @@ import {
   presentListenerStatus,
   validateBossShortcutInput,
 } from "../view-model";
+
+export type ImportSaveOutcome =
+  { readonly ok: true } | { readonly ok: false; readonly error: string };
 
 export interface SettingsTabProps {
   readonly snapshot: AppSnapshot;
@@ -18,14 +25,40 @@ export interface SettingsTabProps {
   readonly onToggleAutostart: (enabled: boolean) => Promise<void>;
   readonly onToggleListenerPaused: (paused: boolean) => Promise<void>;
   readonly onResetHudPosition: () => Promise<void>;
+  readonly onImportSaveJson: (rawJson: string) => Promise<ImportSaveOutcome>;
   readonly onResetSaveData: () => Promise<void>;
 }
 
+interface PendingImportPreview {
+  readonly rawJson: string;
+  readonly summary: string;
+}
+
+function downloadJsonFile(content: string, filename: string): void {
+  const blob = new Blob([content], { type: "application/json;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.style.display = "none";
+  document.body?.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  globalThis.setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
 export function SettingsTab(props: SettingsTabProps) {
-  const { preferences, listenerStatus, lastSaveError } = props.snapshot;
+  const { game, preferences, listenerStatus, lastSaveError } = props.snapshot;
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [shortcutDraft, setShortcutDraft] = useState(preferences.bossShortcut);
   const [shortcutFeedback, setShortcutFeedback] = useState<string | null>(null);
+  const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
+  const [pendingImport, setPendingImport] = useState<PendingImportPreview | null>(null);
+  const [importing, setImporting] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
+  const [copiedUrl, setCopiedUrl] = useState(false);
 
   useEffect(() => {
     setShortcutDraft(preferences.bossShortcut);
@@ -46,6 +79,74 @@ export function SettingsTab(props: SettingsTabProps) {
     }
     setShortcutFeedback(`老板键已更新：${applied.shortcut}`);
     props.onUpdatePreferences({ bossShortcut: applied.shortcut });
+  };
+
+  const handleExportSave = () => {
+    try {
+      const now = Date.now();
+      const jsonText = serializeSaveForExport(game, now);
+      const dateTag = game.dailyMerit.dateKey;
+      const filename = `desk-cultivation-save-${dateTag}-v${CURRENT_APP_VERSION}.json`;
+      downloadJsonFile(jsonText, filename);
+      setSaveFeedback(`已导出 ${filename}`);
+    } catch (err) {
+      setSaveFeedback(`导出失败：${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
+  const handleFileSelected = async (file: File | null) => {
+    if (file === null) return;
+    setSaveFeedback(null);
+    setPendingImport(null);
+    try {
+      const rawJson = await file.text();
+      const checked = parseImportedSaveJson(rawJson);
+      if (!checked.ok) {
+        setSaveFeedback(`存档校验未通过：${checked.error.message}`);
+        return;
+      }
+      const target = checked.value.state;
+      const stageName = REALM_STAGES[target.stageIndex]?.name ?? "未知境界";
+      const cycleText =
+        target.reincarnationCycle > 0 ? ` · 第${target.reincarnationCycle + 1}世` : "";
+      setPendingImport({
+        rawJson,
+        summary: `${stageName}${cycleText}（${target.dailyMerit.dateKey}）`,
+      });
+    } catch {
+      setSaveFeedback("读取所选文件失败。");
+    }
+  };
+
+  const handleConfirmImport = async () => {
+    if (pendingImport === null || importing) return;
+    setImporting(true);
+    const res = await props.onImportSaveJson(pendingImport.rawJson);
+    setImporting(false);
+    setPendingImport(null);
+    if (!res.ok) {
+      setSaveFeedback(`导入失败：${res.error}`);
+      return;
+    }
+    setSaveFeedback("存档已导入并刷新（旧档已自动备份）。");
+  };
+
+  const handleCheckUpdates = async () => {
+    if (checkingUpdate) return;
+    setCheckingUpdate(true);
+    setCopiedUrl(false);
+    const res = await checkForLatestRelease(CURRENT_APP_VERSION);
+    setCheckingUpdate(false);
+    setUpdateResult(res);
+  };
+
+  const handleCopyReleaseUrl = async (url: string) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedUrl(true);
+    } catch {
+      setCopiedUrl(false);
+    }
   };
 
   const rowStyle = {
@@ -304,6 +405,7 @@ export function SettingsTab(props: SettingsTabProps) {
         </div>
       </div>
 
+      {/* Save backup/migration & manual on-demand version check */}
       <div
         style={{
           padding: "6px 8px",
@@ -315,8 +417,161 @@ export function SettingsTab(props: SettingsTabProps) {
           gap: "5px",
         }}
       >
+        <div style={rowStyle}>
+          <span>存档备份</span>
+          <div style={{ display: "flex", gap: "4px" }}>
+            <button
+              type="button"
+              className="dc-btn"
+              onClick={handleExportSave}
+              style={pillBtnStyle(false)}
+            >
+              导出 JSON
+            </button>
+            <button
+              type="button"
+              className="dc-btn"
+              disabled={importing}
+              onClick={() => fileInputRef.current?.click()}
+              style={pillBtnStyle(false)}
+            >
+              导入 JSON
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json,application/json"
+              aria-label="选择存档 JSON 文件"
+              onChange={(ev) => {
+                const file = ev.target.files?.[0] ?? null;
+                ev.target.value = "";
+                void handleFileSelected(file);
+              }}
+              style={{ display: "none" }}
+            />
+          </div>
+        </div>
+
+        {pendingImport !== null ? (
+          <div
+            style={{
+              ...rowStyle,
+              padding: "4px 6px",
+              borderRadius: "4px",
+              background: props.theme.warnBg,
+              border: `1px solid ${props.theme.warn}`,
+              fontSize: "10px",
+            }}
+          >
+            <span style={{ color: props.theme.text }}>覆盖为 {pendingImport.summary}？</span>
+            <div style={{ display: "flex", gap: "4px", flexShrink: 0 }}>
+              <button
+                type="button"
+                className="dc-btn"
+                disabled={importing}
+                onClick={() => void handleConfirmImport()}
+                style={{
+                  border: "none",
+                  borderRadius: "4px",
+                  background: props.theme.accent,
+                  color: props.theme.accentText,
+                  fontSize: "10px",
+                  fontWeight: 600,
+                  padding: "2px 6px",
+                  cursor: "pointer",
+                }}
+              >
+                确认导入
+              </button>
+              <button
+                type="button"
+                className="dc-btn"
+                onClick={() => setPendingImport(null)}
+                style={pillBtnStyle(false)}
+              >
+                取消
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {saveFeedback !== null ? (
+          <div
+            role="status"
+            aria-live="polite"
+            style={{ fontSize: "10px", color: props.theme.accent }}
+          >
+            {saveFeedback}
+          </div>
+        ) : null}
+
+        <div style={rowStyle}>
+          <span style={{ color: props.theme.textMuted, fontVariantNumeric: "tabular-nums" }}>
+            版本 v{CURRENT_APP_VERSION}
+          </span>
+          <button
+            type="button"
+            className="dc-btn"
+            disabled={checkingUpdate}
+            title="按需只读查询 GitHub Releases 最新正式版本"
+            onClick={() => void handleCheckUpdates()}
+            style={pillBtnStyle(false)}
+          >
+            {checkingUpdate ? "查询中…" : "检查更新"}
+          </button>
+        </div>
+
+        {updateResult !== null ? (
+          <div
+            role="status"
+            aria-live="polite"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "6px",
+              fontSize: "10px",
+              color:
+                updateResult.status === "update_available"
+                  ? props.theme.accent
+                  : updateResult.status === "error"
+                    ? props.theme.warn
+                    : props.theme.textMuted,
+            }}
+          >
+            {updateResult.status === "update_available" ? (
+              <>
+                <span>发现新版本 {updateResult.releaseName}</span>
+                <div style={{ display: "flex", gap: "4px", flexShrink: 0 }}>
+                  <a
+                    href={updateResult.releaseUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{ color: props.theme.accent, textDecoration: "underline" }}
+                  >
+                    下载页
+                  </a>
+                  <button
+                    type="button"
+                    className="dc-btn"
+                    onClick={() => void handleCopyReleaseUrl(updateResult.releaseUrl)}
+                    style={pillBtnStyle(false)}
+                  >
+                    {copiedUrl ? "已复制" : "复制链接"}
+                  </button>
+                </div>
+              </>
+            ) : updateResult.status === "up_to_date" ? (
+              <span>已是最新版本（v{updateResult.latestVersion}）</span>
+            ) : (
+              <span>{updateResult.message}</span>
+            )}
+          </div>
+        ) : null}
+
         <div style={{ fontSize: "10px", color: props.theme.textMuted }}>
-          隐私承诺：仅计数发生次数，不读取键码/字符/窗口内容，零联网。
+          隐私承诺：仅计数发生次数，不读取键码/字符/窗口内容；默认零联网，仅点击「检查更新」时只读查询
+          GitHub Releases。
         </div>
 
         {lastSaveError !== null ? (
@@ -342,6 +597,7 @@ export function SettingsTab(props: SettingsTabProps) {
                   background: props.theme.danger,
                   color: props.theme.dangerText,
                   fontSize: "10.5px",
+                  fontWeight: 600,
                   padding: "2px 7px",
                   cursor: "pointer",
                 }}

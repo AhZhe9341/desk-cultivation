@@ -183,6 +183,53 @@ export function MeritTab(props: MeritTabProps) {
         ) : null}
       </div>
 
+      <div
+        style={{
+          padding: "5px 8px",
+          borderRadius: "6px",
+          background: props.theme.surface,
+          border: `1px solid ${props.theme.border}`,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "8px",
+          fontSize: "10px",
+          fontVariantNumeric: "tabular-nums",
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "flex-end", gap: "3px", height: "18px" }}>
+          {model.trendPoints.map((pt, idx) => (
+            <span
+              key={pt.dateKey}
+              title={`${pt.shortLabel} · 灵气 ${pt.qiGained}`}
+              style={{
+                width: "6px",
+                height: `${Math.max(3, Math.round(pt.ratio * 18))}px`,
+                borderRadius: "1.5px",
+                background:
+                  idx === model.trendPoints.length - 1 ? props.theme.accent : props.theme.border,
+                display: "inline-block",
+              }}
+            />
+          ))}
+        </div>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "8px",
+            color: props.theme.textMuted,
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+          }}
+        >
+          <span>胜率 {model.lifetimeSummary.tribulationWinRateLabel}</span>
+          <span>图鉴 {model.lifetimeSummary.collectionLabel}</span>
+          <span>飞升 {model.lifetimeSummary.fastestAscensionLabel}</span>
+        </div>
+      </div>
+
       <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
         <button
           type="button"

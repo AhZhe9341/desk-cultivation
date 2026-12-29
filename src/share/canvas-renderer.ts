@@ -10,10 +10,12 @@ const COLOR_PAPER = "#f4efe6";
 const COLOR_PAPER_CARD = "rgba(30, 29, 26, 0.035)";
 const COLOR_INK = "#1e1d1a";
 const COLOR_INK_MUTED = "#5e5950";
-const COLOR_INK_FAINT = "#888175";
+const COLOR_INK_FAINT = "#7d766a";
 const COLOR_RULE = "#d6cebe";
 const COLOR_FRAME_OUTER = "#cfc5b2";
 const COLOR_SEAL = "#a8382b";
+const COLOR_BAR = "#397a66";
+const COLOR_BAR_MUTED = "#9ab5aa";
 
 const FONT_SERIF =
   '"Songti SC", "STSong", "Noto Serif CJK SC", "SimSun", "Source Han Serif SC", Georgia, serif';
@@ -226,43 +228,43 @@ export function drawMeritCard(ctx: CanvasRenderingContext2D, model: MeritCardMod
   ctx.textBaseline = "alphabetic";
   ctx.fillStyle = COLOR_INK_MUTED;
   ctx.font = `500 12px ${FONT_SANS}`;
-  ctx.fillText("工位飞升录 · 今日修仙战报", 42, 58);
+  ctx.fillText("工位飞升录 · 今日修仙战报", 42, 56);
 
   ctx.textAlign = "right";
-  ctx.fillText(model.dateLabel, CARD_LOGICAL_WIDTH - 42, 58);
+  ctx.fillText(model.dateLabel, CARD_LOGICAL_WIDTH - 42, 56);
 
   ctx.strokeStyle = COLOR_RULE;
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(42, 72);
-  ctx.lineTo(CARD_LOGICAL_WIDTH - 42, 72);
+  ctx.moveTo(42, 68);
+  ctx.lineTo(CARD_LOGICAL_WIDTH - 42, 68);
   ctx.stroke();
 
   // 3. Realm badge, headline & cinnabar seal
   ctx.textAlign = "left";
   ctx.fillStyle = COLOR_INK;
-  ctx.font = `700 28px ${FONT_SERIF}`;
-  ctx.fillText(model.realmBadge, 42, 122, 315);
+  ctx.font = `700 26px ${FONT_SERIF}`;
+  ctx.fillText(model.realmBadge, 42, 114, 315);
 
   if (model.ascensionNote !== null) {
     ctx.fillStyle = COLOR_SEAL;
-    ctx.font = `600 12px ${FONT_SANS}`;
-    ctx.fillText(model.ascensionNote, 42, 146, 315);
+    ctx.font = `600 11.5px ${FONT_SANS}`;
+    ctx.fillText(model.ascensionNote, 42, 136, 315);
   }
 
   ctx.fillStyle = COLOR_INK_MUTED;
-  ctx.font = `400 14px ${FONT_SERIF}`;
-  const headlineY = model.ascensionNote !== null ? 174 : 156;
-  drawWrappedText(ctx, model.headline, 42, headlineY, 315, 22, 2);
+  ctx.font = `400 13.5px ${FONT_SERIF}`;
+  const headlineY = model.ascensionNote !== null ? 160 : 144;
+  drawWrappedText(ctx, model.headline, 42, headlineY, 315, 20, 2);
 
-  drawCinnabarSeal(ctx, model.sealText, CARD_LOGICAL_WIDTH - 76, 132);
+  drawCinnabarSeal(ctx, model.sealText, CARD_LOGICAL_WIDTH - 76, 124);
 
-  // 4. 2x3 Stats Grid
-  const gridTop = 216;
-  const colGap = 14;
-  const rowGap = 14;
+  // 4. 2x3 Daily Stats Grid
+  const gridTop = 196;
+  const colGap = 12;
+  const rowGap = 10;
   const cardW = (CARD_LOGICAL_WIDTH - 84 - colGap) / 2;
-  const cardH = 74;
+  const cardH = 62;
 
   for (let i = 0; i < model.stats.length; i += 1) {
     const stat = model.stats[i];
@@ -284,18 +286,88 @@ export function drawMeritCard(ctx: CanvasRenderingContext2D, model: MeritCardMod
 
     ctx.textAlign = "left";
     ctx.fillStyle = COLOR_INK_FAINT;
-    ctx.font = `500 12px ${FONT_SANS}`;
-    ctx.fillText(stat.label, x + 14, y + 25);
+    ctx.font = `500 11px ${FONT_SANS}`;
+    ctx.fillText(stat.label, x + 12, y + 21);
 
     ctx.fillStyle = COLOR_INK;
-    ctx.font = `700 21px ${FONT_SERIF}`;
-    ctx.fillText(stat.value, x + 14, y + 56, cardW - 28);
+    ctx.font = `700 19px ${FONT_SERIF}`;
+    ctx.fillText(stat.value, x + 12, y + 48, cardW - 24);
   }
 
-  // 5. Equipped artifacts panel
-  const equipTop = 492;
+  // 5. Weekly/Monthly Qi Trend & Lifetime Chronicle Panel
+  const trendTop = 414;
+  const trendH = 84;
+  const trendW = CARD_LOGICAL_WIDTH - 84;
   ctx.fillStyle = COLOR_PAPER_CARD;
-  drawRoundedRect(ctx, 42, equipTop, CARD_LOGICAL_WIDTH - 84, 68, 6);
+  drawRoundedRect(ctx, 42, trendTop, trendW, trendH, 6);
+  ctx.fill();
+  ctx.strokeStyle = COLOR_RULE;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // Left half: 7-day Qi trend mini bars
+  ctx.textAlign = "left";
+  ctx.fillStyle = COLOR_INK_FAINT;
+  ctx.font = `500 10.5px ${FONT_SANS}`;
+  ctx.fillText(
+    `近7日灵气 · 周 ${model.lifetimeSummary.weeklyQiLabel} / 月 ${model.lifetimeSummary.monthlyQiLabel}`,
+    54,
+    trendTop + 19,
+    210,
+  );
+
+  const barsLeft = 54;
+  const barsWidth = 196;
+  const barsBottom = trendTop + 72;
+  const barsMaxH = 38;
+  const points = model.trendPoints;
+  const barCount = Math.max(1, points.length);
+  const slotW = barsWidth / barCount;
+  const barW = Math.min(20, Math.max(8, slotW - 6));
+
+  for (let i = 0; i < points.length; i += 1) {
+    const pt = points[i];
+    if (pt === undefined) continue;
+    const h = Math.max(3, Math.round(pt.ratio * barsMaxH));
+    const bx = barsLeft + i * slotW + (slotW - barW) / 2;
+    const by = barsBottom - h;
+    ctx.fillStyle = i === points.length - 1 ? COLOR_BAR : COLOR_BAR_MUTED;
+    ctx.fillRect(bx, by, barW, h);
+  }
+
+  // Vertical divider inside trend panel
+  ctx.strokeStyle = COLOR_RULE;
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.moveTo(266, trendTop + 12);
+  ctx.lineTo(266, trendTop + trendH - 12);
+  ctx.stroke();
+
+  // Right half: Lifetime win-rate, artifact catalog, fastest ascension
+  const metaRows: readonly [string, string][] = [
+    ["渡劫胜率", model.lifetimeSummary.tribulationWinRateLabel],
+    ["法宝图鉴", model.lifetimeSummary.collectionLabel],
+    ["最快飞升", model.lifetimeSummary.fastestAscensionLabel],
+  ];
+  for (let i = 0; i < metaRows.length; i += 1) {
+    const row = metaRows[i];
+    if (row === undefined) continue;
+    const ry = trendTop + 24 + i * 22;
+    ctx.textAlign = "left";
+    ctx.fillStyle = COLOR_INK_FAINT;
+    ctx.font = `500 10.5px ${FONT_SANS}`;
+    ctx.fillText(row[0], 278, ry);
+
+    ctx.textAlign = "right";
+    ctx.fillStyle = COLOR_INK;
+    ctx.font = `600 11px ${FONT_SANS}`;
+    ctx.fillText(row[1], CARD_LOGICAL_WIDTH - 54, ry, 102);
+  }
+
+  // 6. Equipped artifacts panel
+  const equipTop = 510;
+  ctx.fillStyle = COLOR_PAPER_CARD;
+  drawRoundedRect(ctx, 42, equipTop, CARD_LOGICAL_WIDTH - 84, 58, 6);
   ctx.fill();
   ctx.strokeStyle = COLOR_RULE;
   ctx.lineWidth = 1;
@@ -303,18 +375,18 @@ export function drawMeritCard(ctx: CanvasRenderingContext2D, model: MeritCardMod
 
   ctx.textAlign = "left";
   ctx.fillStyle = COLOR_INK_FAINT;
-  ctx.font = `500 11px ${FONT_SANS}`;
-  ctx.fillText("本命法宝", 56, equipTop + 23);
+  ctx.font = `500 10.5px ${FONT_SANS}`;
+  ctx.fillText("本命法宝", 56, equipTop + 20);
 
   ctx.fillStyle = COLOR_INK;
-  ctx.font = `600 14px ${FONT_SERIF}`;
-  ctx.fillText(model.equipmentLine, 56, equipTop + 49, CARD_LOGICAL_WIDTH - 112);
+  ctx.font = `600 13.5px ${FONT_SERIF}`;
+  ctx.fillText(model.equipmentLine, 56, equipTop + 44, CARD_LOGICAL_WIDTH - 112);
 
-  // 6. Privacy signature footer
+  // 7. Privacy signature footer
   ctx.textAlign = "center";
   ctx.fillStyle = COLOR_INK_FAINT;
   ctx.font = `400 11px ${FONT_SANS}`;
-  ctx.fillText(model.footerNotice, CARD_LOGICAL_WIDTH / 2, 594);
+  ctx.fillText(model.footerNotice, CARD_LOGICAL_WIDTH / 2, 598);
 
   ctx.restore();
 }

@@ -1,6 +1,6 @@
 # Implementation Plan: 工位飞升录 (DeskCultivation) v0.2.0 全量优化
 
-> 状态：已完成 Phase 0–2（核心升级、浮窗防压字、多伪装皮肤、托盘切换、关键事件音效、本命 UI 与无障碍），进入 Phase 3（功德卡、导入导出、检查更新与发版）。
+> 状态：Phase 0–3 全部代码与文档任务已落地，等待最终本地全量门禁复核、`bump-version 0.2.0` 与推送 `v0.2.0` 发版标签。
 > 基准分支：`main`（`2a2321f`，已完成 `v0.1.1` 发布产物校验，本地 `check:task` 13 文件 / 95 用例、`check:rust` 28 用例全绿）。
 
 ## Overview
@@ -41,7 +41,7 @@ Phase 0: 源码盘点 & 工程基座 (schemas / dependabot / vitest / branch rul
 
 ### Phase 0: 源码盘点与工程基座
 
-- [ ] Task 1: 源码结构盘点与 `src-tauri/gen/schemas/*.json` 同步
+- [x] Task 1: 源码结构盘点与 `src-tauri/gen/schemas/*.json` 同步
 - [x] Task 2: `.github/dependabot.yml` 更新分组与 Vitest `isolate: false` 实测评估
 - [ ] Task 3: `main` 分支必过检查配置（仓库 Rulesets / Branch Protection 清单）
 
@@ -80,10 +80,10 @@ Phase 0: 源码盘点 & 工程基座 (schemas / dependabot / vitest / branch rul
 
 ### Phase 3: 数据卡升级、分发体验与 `v0.2.0` 发布
 
-- [ ] Task 14: 功德簿与 `480 × 640` 分享卡新增周/月趋势、渡劫成功率、图鉴度与飞升耗时
-- [ ] Task 15: 设置页接入主动存档导入/导出 UI（含损坏拦截与操作确认）
-- [ ] Task 16: 设置页手动「检查更新」（按需只读请求 GitHub Releases API 并跳转下载页）
-- [ ] Task 17: 更新 `README.md`（下载、SmartScreen 说明与 `SHA256SUMS.txt` 校验命令）、`CHANGELOG.md` 并切出 `v0.2.0`
+- [x] Task 14: 功德簿与 `480 × 640` 分享卡新增周/月趋势、渡劫成功率、图鉴度与飞升耗时
+- [x] Task 15: 设置页接入主动存档导入/导出 UI（含损坏拦截与操作确认）
+- [x] Task 16: 设置页手动「检查更新」（按需只读请求 GitHub Releases API 并跳转下载页）
+- [x] Task 17: 更新 `README.md`（下载、SmartScreen 说明与 `SHA256SUMS.txt` 校验命令）、`CHANGELOG.md` 并切出 `v0.2.0`
 
 ### Checkpoint: Release Ready (`v0.2.0`)
 

@@ -109,6 +109,18 @@ export function CavePanel() {
     await bridgeRef.current?.resetHudPosition();
   }, []);
 
+  const handleImportSaveJson = useCallback(async (rawJson: string) => {
+    const client = bridgeRef.current;
+    if (client === null) {
+      return { ok: false as const, error: "未连接到主浮窗运行时" };
+    }
+    const ack = await client.sendCommand({ type: "IMPORT_SAVE_JSON", rawJson });
+    if (!ack.ok) {
+      return { ok: false as const, error: ack.error?.message ?? "导入存档失败" };
+    }
+    return { ok: true as const };
+  }, []);
+
   const handleResetSaveData = useCallback(async () => {
     await bridgeRef.current?.sendCommand({ type: "RESET_SAVE_DATA" });
   }, []);
@@ -272,6 +284,7 @@ export function CavePanel() {
               onToggleAutostart={handleToggleAutostart}
               onToggleListenerPaused={handleToggleListenerPaused}
               onResetHudPosition={handleResetHudPosition}
+              onImportSaveJson={handleImportSaveJson}
               onResetSaveData={handleResetSaveData}
             />
           )}
