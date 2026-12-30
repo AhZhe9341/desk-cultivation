@@ -70,13 +70,13 @@
 
 ### 核心交互
 
-| 操作 / 入口 | 行为 |
-| --- | --- |
-| `Ctrl + Alt + H` | 全局老板键，立刻隐藏或恢复浮窗与洞府（可在设置页录制修改） |
-| 拖拽浮窗 | 移动至任意显示器并贴边吸附，下次启动自动还原位置 |
-| 托盘左键 | 快速显示或隐藏浮窗 |
-| 托盘右键 | 打开掌中洞府、轮换伪装皮肤、暂停/恢复监听、重置浮窗位置、落盘退出 |
-| `Esc` / `←` `→` | 在掌中洞府中收起窗口或切换「本命 / 功德簿 / 设置」页签 |
+| 操作 / 入口      | 行为                                                              |
+| ---------------- | ----------------------------------------------------------------- |
+| `Ctrl + Alt + H` | 全局老板键，立刻隐藏或恢复浮窗与洞府（可在设置页录制修改）        |
+| 拖拽浮窗         | 移动至任意显示器并贴边吸附，下次启动自动还原位置                  |
+| 托盘左键         | 快速显示或隐藏浮窗                                                |
+| 托盘右键         | 打开掌中洞府、轮换伪装皮肤、暂停/恢复监听、重置浮窗位置、落盘退出 |
+| `Esc` / `←` `→`  | 在掌中洞府中收起窗口或切换「本命 / 功德簿 / 设置」页签            |
 
 ### 本地运行
 
@@ -105,27 +105,27 @@ Get-Content .\SHA256SUMS.txt | Where-Object { $_.Trim() } | ForEach-Object {
 
 ### 常用脚本
 
-| 命令 | 作用 |
-| --- | --- |
-| `npm run check:fast` | 运行 `tsc --noEmit`、`biome check .` 与 `scripts/check-purity.mjs` |
-| `npm run check:task` | 运行 `check:fast` 与全量 Vitest 单测（含 21 天节奏仿真） |
-| `npm run test:coverage` | 输出 `src/core/` 覆盖率报告（CI 门禁：行 `>= 90%`，分支 `>= 85%`） |
-| `npm run check:rust` | 运行 `cargo fmt --check`、`cargo clippy --all-targets -- -D warnings` 与 `cargo test` |
-| `npm run build` | 构建 `index.html` 与 `panel.html` 生产前端产物 |
-| `node scripts/bump-version.mjs <ver>` | 同步更新 `package.json`、`Cargo.toml` 与 `tauri.conf.json` 版本号 |
+| 命令                                  | 作用                                                                                  |
+| ------------------------------------- | ------------------------------------------------------------------------------------- |
+| `npm run check:fast`                  | 运行 `tsc --noEmit`、`biome check .` 与 `scripts/check-purity.mjs`                    |
+| `npm run check:task`                  | 运行 `check:fast` 与全量 Vitest 单测（含 21 天节奏仿真）                              |
+| `npm run test:coverage`               | 输出 `src/core/` 覆盖率报告（CI 门禁：行 `>= 90%`，分支 `>= 85%`）                    |
+| `npm run check:rust`                  | 运行 `cargo fmt --check`、`cargo clippy --all-targets -- -D warnings` 与 `cargo test` |
+| `npm run build`                       | 构建 `index.html` 与 `panel.html` 生产前端产物                                        |
+| `node scripts/bump-version.mjs <ver>` | 同步更新 `package.json`、`Cargo.toml` 与 `tauri.conf.json` 版本号                     |
 
 ## 性能实测
 
 以下为 `v0.3.0` 在 Windows x64 环境下的构建与测试实测数据；运行态硬件资源占用待实机长测后补齐。
 
-| 指标 | 实测值 / 约束 | 说明 |
-| --- | --- | --- |
-| 前端生产构建耗时 | `220–288 ms` | `vite build`（61 modules） |
-| 前端静态产物体积 | `393 kB` 原文件 / `122 kB` gzip | `main` 13.08 kB、`panel` 19.47 kB、共享 chunk 88.03 kB（均为 gzip） |
-| 核心测试与覆盖率 | `116` TS + `30` Rust 用例全绿 | `src/core/` 行覆盖率 `96.27%`、分支 `91.40%`、函数 `100%` |
-| 设计帧率档位 | `30` / `10` / `0 fps` | 活跃敲击 / 闭关吐纳 / 老板键或全屏避让隐藏 |
-| 常驻内存与 CPU 占用 | `[TODO: 补充实测数据]` | 建议记录 Windows 11 静置闭关与高频敲击 30 分钟均值 |
-| 安装包与便携版体积 | `[TODO: 补充实测数据]` | 建议记录 Release 产物 `.exe` 字节数 |
+| 指标                | 实测值 / 约束                   | 说明                                                                |
+| ------------------- | ------------------------------- | ------------------------------------------------------------------- |
+| 前端生产构建耗时    | `220–288 ms`                    | `vite build`（61 modules）                                          |
+| 前端静态产物体积    | `393 kB` 原文件 / `122 kB` gzip | `main` 13.08 kB、`panel` 19.47 kB、共享 chunk 88.03 kB（均为 gzip） |
+| 核心测试与覆盖率    | `116` TS + `30` Rust 用例全绿   | `src/core/` 行覆盖率 `96.27%`、分支 `91.40%`、函数 `100%`           |
+| 设计帧率档位        | `30` / `10` / `0 fps`           | 活跃敲击 / 闭关吐纳 / 老板键或全屏避让隐藏                          |
+| 常驻内存与 CPU 占用 | `[TODO: 补充实测数据]`          | 建议记录 Windows 11 静置闭关与高频敲击 30 分钟均值                  |
+| 安装包与便携版体积  | `[TODO: 补充实测数据]`          | 建议记录 Release 产物 `.exe` 字节数                                 |
 
 ## 目录结构
 
@@ -150,13 +150,13 @@ desk-cultivation/
 
 ### 设计规格与架构决策
 
-| 文档 | 主题 |
-| --- | --- |
-| [ADR-001](docs/decisions/ADR-001-readonly-raw-input.md) | 采用 Win32 Raw Input 只读计数替代全局低级钩子与输入模拟库 |
-| [ADR-002](docs/decisions/ADR-002-dual-window-ssot.md) | 双窗口单权威（SSOT）状态架构与分级防抖落盘策略 |
-| [ADR-003](docs/decisions/ADR-003-dynamic-hitbox-click-through.md) | 基于轮询与物理 DPI 坐标映射的动态 Hitbox 点击穿透 |
-| [capability-map.md](spec/capability-map.md) | 系统模块边界与能力地图 |
-| [SPEC-pacing-tuning.md](spec/SPEC-pacing-tuning.md) | 离线闭关折算与轻伤溢出节奏调优规格 |
+| 文档                                                              | 主题                                                      |
+| ----------------------------------------------------------------- | --------------------------------------------------------- |
+| [ADR-001](docs/decisions/ADR-001-readonly-raw-input.md)           | 采用 Win32 Raw Input 只读计数替代全局低级钩子与输入模拟库 |
+| [ADR-002](docs/decisions/ADR-002-dual-window-ssot.md)             | 双窗口单权威（SSOT）状态架构与分级防抖落盘策略            |
+| [ADR-003](docs/decisions/ADR-003-dynamic-hitbox-click-through.md) | 基于轮询与物理 DPI 坐标映射的动态 Hitbox 点击穿透         |
+| [capability-map.md](spec/capability-map.md)                       | 系统模块边界与能力地图                                    |
+| [SPEC-pacing-tuning.md](spec/SPEC-pacing-tuning.md)               | 离线闭关折算与轻伤溢出节奏调优规格                        |
 
 ### 平台边界、依赖与协议
 
