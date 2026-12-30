@@ -1,5 +1,5 @@
 import type { DailyMerit, GameState, LifetimeStats, MeritHistoryEntry, Rarity } from "../core";
-import { ARTIFACTS, ARTIFACTS_BY_ID, getCurrentStage } from "../core";
+import { ARTIFACTS, ARTIFACTS_BY_ID, getCurrentStage, getSelectedSealText } from "../core";
 
 export const CARD_LOGICAL_WIDTH = 480;
 export const CARD_LOGICAL_HEIGHT = 640;
@@ -45,6 +45,7 @@ export interface MeritCardInput {
   readonly lifetimeStats?: LifetimeStats;
   readonly collectionOwned?: number;
   readonly collectionTotal?: number;
+  readonly selectedSealText?: string | null;
 }
 
 export interface MeritCardStat {
@@ -206,6 +207,13 @@ function pickHeadline(input: MeritCardInput, safeDate: string): string {
 }
 
 function pickSealText(input: MeritCardInput): string {
+  if (
+    input.selectedSealText !== undefined &&
+    input.selectedSealText !== null &&
+    input.selectedSealText.trim().length > 0
+  ) {
+    return input.selectedSealText.trim();
+  }
   const { keys, clicks, scrolls, tribulationsPassed } = input.dailyMerit;
   const totalInputs =
     (Number.isFinite(keys) ? Math.max(0, keys) : 0) +
@@ -354,5 +362,6 @@ export function buildMeritCardInputFromState(state: GameState): MeritCardInput {
     lifetimeStats: state.lifetimeStats,
     collectionOwned: Object.keys(state.ownedArtifacts).length,
     collectionTotal: ARTIFACTS.length,
+    selectedSealText: getSelectedSealText(state),
   };
 }

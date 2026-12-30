@@ -339,6 +339,13 @@ describe("HudRuntime cold-start, backup recovery, throttling, and panel bridge",
     expect(sanitizeHudPreferences({ disguiseSkin: "invalid_skin" })).toEqual(
       DEFAULT_HUD_PREFERENCES,
     );
+    expect(sanitizeHudPreferences({ hudPosition: { x: -420, y: 180 } }).hudPosition).toEqual({
+      x: -420,
+      y: 180,
+    });
+    expect(sanitizeHudPreferences({ hudPosition: { x: 1.2, y: 0 } })).toEqual(
+      DEFAULT_HUD_PREFERENCES,
+    );
 
     expect(getNextDisguiseCyclePatch(DEFAULT_HUD_PREFERENCES)).toEqual({
       isDisguised: true,

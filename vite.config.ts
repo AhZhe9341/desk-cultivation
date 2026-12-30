@@ -18,6 +18,7 @@ export default defineConfig({
     },
   },
   test: {
+    isolate: false,
     include: ["tests/**/*.test.ts"],
     coverage: {
       provider: "v8",

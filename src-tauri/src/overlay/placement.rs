@@ -116,6 +116,35 @@ pub fn settle_hud_position(
     clamp_to_work_area((x, y), hud_size, work_area)
 }
 
+/// Check whether a physical point lies within `work_area` (half-open bounds).
+fn contains_point(work_area: WorkAreaRect, point: (i32, i32)) -> bool {
+    point.0 >= work_area.x
+        && point.0 < work_area.x.saturating_add(work_area.width)
+        && point.1 >= work_area.y
+        && point.1 < work_area.y.saturating_add(work_area.height)
+}
+
+/// Restore a persisted physical HUD position across multi-monitor setups.
+/// Uses the monitor containing the saved HUD center when available, and clamps back
+/// onto `primary` if that monitor was disconnected or resized.
+pub fn resolve_restored_hud_position(
+    saved_pos: (i32, i32),
+    hud_size: (i32, i32),
+    monitors: &[WorkAreaRect],
+    primary: WorkAreaRect,
+) -> (i32, i32) {
+    let center = (
+        saved_pos.0.saturating_add(hud_size.0.max(0) / 2),
+        saved_pos.1.saturating_add(hud_size.1.max(0) / 2),
+    );
+    let target_area = monitors
+        .iter()
+        .copied()
+        .find(|wa| contains_point(*wa, center))
+        .unwrap_or(primary);
+    clamp_to_work_area(saved_pos, hud_size, target_area)
+}
+
 /// Compute an anchored physical position for `cave-panel` relative to `float-hud`.
 /// Prefers placing the panel directly above the HUD (ideal when docked near the taskbar),
 /// flips below if top clearance is insufficient, and always clamps cleanly inside `work_area`.
@@ -151,8 +180,8 @@ pub fn anchor_panel_to_hud(
 #[cfg(test)]
 mod tests {
     use super::{
-        anchor_panel_to_hud, clamp_to_work_area, default_hud_dock_position, settle_hud_position,
-        WindowRect, WorkAreaRect,
+        anchor_panel_to_hud, clamp_to_work_area, default_hud_dock_position,
+        resolve_restored_hud_position, settle_hud_position, WindowRect, WorkAreaRect,
     };
 
     fn primary_1080p_work_area() -> WorkAreaRect {
@@ -263,6 +292,33 @@ mod tests {
         assert_eq!(
             default_hud_dock_position(tiny_both, (280, 56), -1.0),
             (10, 20)
+        );
+    }
+
+    #[test]
+    fn restores_position_on_matching_monitor_and_clamps_when_disconnected() {
+        let primary = primary_1080p_work_area();
+        let left = WorkAreaRect {
+            x: -1920,
+            y: 0,
+            width: 1920,
+            height: 1040,
+        };
+
+        // Restores cleanly on negative-coordinate secondary monitor while connected.
+        assert_eq!(
+            resolve_restored_hud_position((-1200, 300), (280, 56), &[primary, left], primary),
+            (-1200, 300)
+        );
+        // When secondary monitor is unplugged, clamps safely onto primary monitor.
+        assert_eq!(
+            resolve_restored_hud_position((-1200, 300), (280, 56), &[primary], primary),
+            (0, 300)
+        );
+        // Slightly off bottom edge on primary clamps inside work area.
+        assert_eq!(
+            resolve_restored_hud_position((800, 1020), (280, 56), &[primary], primary),
+            (800, 1040 - 56)
         );
     }
 }

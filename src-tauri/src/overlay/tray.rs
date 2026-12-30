@@ -55,7 +55,7 @@ pub fn init_tray(app: &tauri::App) -> tauri::Result<()> {
                 let _ = super::reset_hud_position(app.clone());
             }
             MENU_QUIT => {
-                app.exit(0);
+                super::request_graceful_quit(app);
             }
             _ => {}
         })

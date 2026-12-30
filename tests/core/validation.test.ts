@@ -31,6 +31,8 @@ function makeValidState(): GameState {
     qi: 120,
     spiritStones: 30,
     reforgeStones: 2,
+    wardTalismans: 0,
+    incenseRemainingSec: 0,
     reincarnationCycle: 0,
     lastBatchId: 5,
     lastTickMs: 1_766_560_000_000,
@@ -61,6 +63,8 @@ function makeValidState(): GameState {
     activeOrb: null,
     activeEncounter: null,
     talents: createDefaultTalents(),
+    unlockedAchievements: [],
+    selectedSealId: null,
     dailyMerit: {
       dateKey: "2026-12-24",
       keys: 100,
@@ -250,6 +254,10 @@ describe("parseSaveEnvelope, legacy v0.1.x migration, and export/import", () => 
     delete legacyState.talents;
     delete legacyState.meritHistory;
     delete legacyState.lifetimeStats;
+    delete legacyState.wardTalismans;
+    delete legacyState.incenseRemainingSec;
+    delete legacyState.unlockedAchievements;
+    delete legacyState.selectedSealId;
     legacyState.reincarnationCycle = 2;
 
     const savedAtMs = 1_766_560_000_999;
@@ -438,5 +446,63 @@ describe("parseSaveEnvelope, legacy v0.1.x migration, and export/import", () => 
 
     expect(await memoryRepo.load()).toEqual({ ok: true, value: null });
     expect(await memoryRepo.save(envelope)).toEqual({ ok: true, value: undefined });
+  });
+
+  it("rejects malformed v0.3.0 fields, invalid history/lifetime stats, and bad schema types", () => {
+    const base = makeValidState();
+
+    expect(
+      parseSaveEnvelope({ schemaVersion: "1", savedAtMs: 0, checksum: "00000000", state: base }).ok,
+    ).toBe(false);
+    expect(
+      parseSaveEnvelope({ schemaVersion: 1, savedAtMs: -5, checksum: "00000000", state: base }).ok,
+    ).toBe(false);
+    expect(
+      parseSaveEnvelope({ schemaVersion: 1, savedAtMs: 10, checksum: "00000000", state: null }).ok,
+    ).toBe(false);
+
+    const badTalisman = createSaveEnvelope({ ...base, wardTalismans: 99 }, 1000);
+    expect(parseSaveEnvelope(badTalisman).ok).toBe(false);
+
+    const badIncense = createSaveEnvelope({ ...base, incenseRemainingSec: 99_999 }, 1000);
+    expect(parseSaveEnvelope(badIncense).ok).toBe(false);
+
+    const dupAch = createSaveEnvelope(
+      { ...base, unlockedAchievements: ["first_breakthrough", "first_breakthrough"] },
+      1000,
+    );
+    expect(parseSaveEnvelope(dupAch).ok).toBe(false);
+
+    const lockedSeal = createSaveEnvelope({ ...base, selectedSealId: "first_breakthrough" }, 1000);
+    expect(parseSaveEnvelope(lockedSeal).ok).toBe(false);
+
+    const badHistory = createSaveEnvelope(
+      {
+        ...base,
+        meritHistory: [
+          {
+            dateKey: "bad-date",
+            keys: 0,
+            clicks: 0,
+            scrolls: 0,
+            qiGained: 0,
+            stonesGained: 0,
+            tribulationsPassed: 0,
+            tribulationsFailed: 0,
+          },
+        ],
+      },
+      1000,
+    );
+    expect(parseSaveEnvelope(badHistory).ok).toBe(false);
+
+    const badLifetime = createSaveEnvelope(
+      {
+        ...base,
+        lifetimeStats: { ...base.lifetimeStats, totalKeys: -1 },
+      },
+      1000,
+    );
+    expect(parseSaveEnvelope(badLifetime).ok).toBe(false);
   });
 });

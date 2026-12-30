@@ -1,3 +1,4 @@
+import { evaluateAchievements, selectMeritSeal } from "./achievements";
 import {
   advanceOrbLifecycle,
   CRIT_BASE_STONES,
@@ -32,6 +33,7 @@ import {
 } from "./constants";
 import { advanceEncounterLifecycle, computeEncounterOutcome } from "./encounters";
 import { nextRandom, randomRange } from "./rng";
+import { buyShopItem } from "./shop";
 import { allocateDaoTalent, createDefaultTalents, resetDaoTalents } from "./talents";
 import {
   activateShield,
@@ -215,6 +217,7 @@ function advanceTimeInternal(
 
   const sharedBuckets = refillTokenBuckets(state.tokenBuckets, dtSec, mods.keyCapPerSec);
   const nextReturnFocusRemainingSec = Math.max(0, state.returnFocusRemainingSec - dtSec);
+  const nextIncenseRemainingSec = Math.max(0, state.incenseRemainingSec - dtSec);
 
   if (state.tribulation !== null) {
     const preTribState: GameState = {
@@ -230,6 +233,7 @@ function advanceTimeInternal(
       shieldCooldownSec: Math.max(0, state.shieldCooldownSec - dtSec),
       swordIntentRemainingSec: Math.max(0, state.swordIntentRemainingSec - dtSec),
       returnFocusRemainingSec: nextReturnFocusRemainingSec,
+      incenseRemainingSec: nextIncenseRemainingSec,
       tokenBuckets: sharedBuckets,
       dailyMerit,
       meritHistory,
@@ -261,6 +265,7 @@ function advanceTimeInternal(
     shieldActiveSec: Math.max(0, state.shieldActiveSec - dtSec),
     swordIntentRemainingSec: Math.max(0, state.swordIntentRemainingSec - dtSec),
     returnFocusRemainingSec: nextReturnFocusRemainingSec,
+    incenseRemainingSec: nextIncenseRemainingSec,
     tokenBuckets: sharedBuckets,
     dailyMerit,
     meritHistory,
@@ -336,6 +341,8 @@ export function createInitialState(input: CreateInitialStateInput): GameState {
     qi: 0,
     spiritStones: 0,
     reforgeStones: 0,
+    wardTalismans: 0,
+    incenseRemainingSec: 0,
     reincarnationCycle: 0,
     lastBatchId: 0,
     lastTickMs: safeNowMs,
@@ -370,6 +377,8 @@ export function createInitialState(input: CreateInitialStateInput): GameState {
     activeOrb: null,
     activeEncounter: null,
     talents: createDefaultTalents(),
+    unlockedAchievements: [],
+    selectedSealId: null,
     dailyMerit: emptyDailyMerit(input.dateKey),
     meritHistory: [],
     lifetimeStats: emptyLifetimeStats(safeNowMs),
@@ -392,7 +401,8 @@ export function tick(
   options?: TickOptions,
 ): StepOutput {
   const advanced = advanceTimeInternal(state, nowMs, dateKey, options);
-  return { state: advanced.state, events: advanced.events };
+  const achieved = evaluateAchievements(advanced.state);
+  return { state: achieved.state, events: [...advanced.events, ...achieved.events] };
 }
 
 function applyQiDuringTribulation(
@@ -740,30 +750,61 @@ export function applyPulseBatch(
       ? applyQiDuringTribulation(baseState, sources, fullKeys)
       : applyQiOutsideTribulation(baseState, sources, hasInput);
 
-  events.push(...applied.events);
-  return { ok: true, value: { state: applied.state, events } };
+  const achieved = evaluateAchievements(applied.state);
+  events.push(...applied.events, ...achieved.events);
+  return { ok: true, value: { state: achieved.state, events } };
 }
 
-/** Dispatch player-triggered domain actions across tribulation, artifacts, encounters, and cycle. */
+/** Dispatch player-triggered domain actions across tribulation, artifacts, shop, and cycle. */
 export function dispatchAction(state: GameState, action: EngineAction): EngineResult<StepOutput> {
+  let result: EngineResult<StepOutput>;
   switch (action.type) {
     case "ACTIVATE_SHIELD":
-      return activateShield(state);
+      result = activateShield(state);
+      break;
     case "RETRY_TRIBULATION":
-      return retryTribulation(state);
+      result = retryTribulation(state);
+      break;
     case "EQUIP_ARTIFACT":
-      return equipArtifact(state, action.slot, action.artifactId);
+      result = equipArtifact(state, action.slot, action.artifactId);
+      break;
     case "CLICK_ORB":
-      return clickActiveOrb(state, action.orbId);
+      result = clickActiveOrb(state, action.orbId);
+      break;
     case "RESOLVE_ENCOUNTER":
-      return resolveEncounterAction(state, action.encounterId, action.choice);
+      result = resolveEncounterAction(state, action.encounterId, action.choice);
+      break;
     case "REROLL_SUBSTATS":
-      return rerollArtifactSubstats(state, action.artifactId);
+      result = rerollArtifactSubstats(state, action.artifactId, action.lockedIndex);
+      break;
+    case "BUY_SHOP_ITEM":
+      result = buyShopItem(state, action.itemId);
+      break;
+    case "SELECT_MERIT_SEAL":
+      result = selectMeritSeal(state, action.sealId);
+      break;
     case "ALLOCATE_TALENT":
-      return allocateDaoTalent(state, action.talentId);
+      result = allocateDaoTalent(state, action.talentId);
+      break;
     case "RESET_TALENTS":
-      return resetDaoTalents(state);
+      result = resetDaoTalents(state);
+      break;
     case "REINCARNATE":
-      return reincarnateState(state);
+      result = reincarnateState(state);
+      break;
   }
+  if (!result.ok) {
+    return result;
+  }
+  const achieved = evaluateAchievements(result.value.state);
+  if (achieved.events.length === 0) {
+    return result;
+  }
+  return {
+    ok: true,
+    value: {
+      state: achieved.state,
+      events: [...result.value.events, ...achieved.events],
+    },
+  };
 }

@@ -20,6 +20,7 @@ import {
 } from "../shared/bridge-contracts";
 import type { ListenerStatus } from "../shared/ipc-contracts";
 import {
+  CMD_OPEN_RELEASE_URL,
   CMD_REQUEST_INPUT_PERMISSION,
   CMD_RESET_HUD_POSITION,
   CMD_SET_LISTENER_PAUSED,
@@ -49,6 +50,7 @@ export interface PanelBridgeClient {
   readonly updateBossShortcut: (shortcut: string) => Promise<ShortcutUpdateOutcome>;
   readonly getAutostartEnabled: () => Promise<boolean | null>;
   readonly setAutostartEnabled: (enabled: boolean) => Promise<boolean>;
+  readonly openReleaseUrl: (url: string) => Promise<boolean>;
 }
 
 export function createPanelBridge(onSnapshot: (snapshot: AppSnapshot) => void): PanelBridgeClient {
@@ -250,6 +252,22 @@ export function createPanelBridge(onSnapshot: (snapshot: AppSnapshot) => void): 
     }
   };
 
+  const openReleaseUrl = async (url: string): Promise<boolean> => {
+    if (!tauri) {
+      if (typeof globalThis.open === "function") {
+        globalThis.open(url, "_blank", "noopener,noreferrer");
+        return true;
+      }
+      return false;
+    }
+    try {
+      await invoke(CMD_OPEN_RELEASE_URL, { url });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   return {
     start,
     dispose,
@@ -261,5 +279,6 @@ export function createPanelBridge(onSnapshot: (snapshot: AppSnapshot) => void): 
     updateBossShortcut,
     getAutostartEnabled,
     setAutostartEnabled,
+    openReleaseUrl,
   };
 }

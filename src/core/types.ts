@@ -9,6 +9,16 @@ export type ArtifactResonanceId =
 export type EncounterKind = "spirit_vein" | "heart_trial" | "ancient_relic";
 export type EncounterChoice = "primary" | "secondary";
 export type DaoTalentId = "breathingMethod" | "dreamScripture" | "thunderBody" | "artisanMaster";
+export type ShopItemId = "reforge_stone" | "ward_talisman" | "incense_stick";
+export type AchievementId =
+  | "first_breakthrough"
+  | "daily_ten_thousand"
+  | "artifact_half"
+  | "artifact_full"
+  | "encounter_adept"
+  | "stone_tycoon"
+  | "ascended_once"
+  | "reincarnated_sage";
 
 export type EngineErrorCode =
   | "INVALID_PULSE_BATCH"
@@ -67,6 +77,24 @@ export interface ArtifactResonance {
   readonly id: ArtifactResonanceId;
   readonly name: string;
   readonly summary: string;
+}
+
+export interface ArtifactResonanceDefinition extends ArtifactResonance {
+  readonly condition: string;
+}
+
+export interface ShopItemDefinition {
+  readonly id: ShopItemId;
+  readonly name: string;
+  readonly costSpiritStones: number;
+  readonly summary: string;
+}
+
+export interface AchievementDefinition {
+  readonly id: AchievementId;
+  readonly name: string;
+  readonly condition: string;
+  readonly sealText: string;
 }
 
 export interface ArtifactSubstat {
@@ -164,6 +192,8 @@ export interface GameState {
   readonly qi: number;
   readonly spiritStones: number;
   readonly reforgeStones: number;
+  readonly wardTalismans: number;
+  readonly incenseRemainingSec: number;
   readonly reincarnationCycle: number;
   readonly lastBatchId: number;
   readonly lastTickMs: number;
@@ -190,6 +220,8 @@ export interface GameState {
   readonly activeOrb: ActiveOrb | null;
   readonly activeEncounter: ActiveEncounter | null;
   readonly talents: DaoTalentLevels;
+  readonly unlockedAchievements: readonly AchievementId[];
+  readonly selectedSealId: AchievementId | null;
   readonly dailyMerit: DailyMerit;
   readonly meritHistory: readonly MeritHistoryEntry[];
   readonly lifetimeStats: LifetimeStats;
@@ -238,6 +270,15 @@ export interface EngineEventMap {
     stonesGained: number;
     reforgeStonesGained: number;
   };
+  shopPurchased: {
+    itemId: ShopItemId;
+    costSpiritStones: number;
+  };
+  achievementUnlocked: {
+    achievementId: AchievementId;
+    name: string;
+    sealText: string;
+  };
   talentUpdated: {
     talents: DaoTalentLevels;
     availablePoints: number;
@@ -272,7 +313,13 @@ export type EngineAction =
       readonly choice: EncounterChoice;
     }
   | { readonly type: "ACTIVATE_SHIELD" }
-  | { readonly type: "REROLL_SUBSTATS"; readonly artifactId: ArtifactId }
+  | {
+      readonly type: "REROLL_SUBSTATS";
+      readonly artifactId: ArtifactId;
+      readonly lockedIndex?: 0 | 1;
+    }
+  | { readonly type: "BUY_SHOP_ITEM"; readonly itemId: ShopItemId }
+  | { readonly type: "SELECT_MERIT_SEAL"; readonly sealId: AchievementId | null }
   | { readonly type: "ALLOCATE_TALENT"; readonly talentId: DaoTalentId }
   | { readonly type: "RESET_TALENTS" }
   | { readonly type: "REINCARNATE" }

@@ -11,6 +11,9 @@ export interface SpriteCanvasProps {
   readonly isTribulation: boolean;
   readonly isShieldActive: boolean;
   readonly isAscensionReady: boolean;
+  readonly isSwordIntent?: boolean;
+  readonly isReturnFocus?: boolean;
+  readonly isIncenseActive?: boolean;
   readonly targetFps: TargetFps;
   readonly fxSignal: {
     readonly seq: number;
@@ -89,6 +92,23 @@ function drawInkCultivator(
     ctx.beginPath();
     ctx.arc(20, 24 + bobY, 13, 0, Math.PI * 2);
     ctx.stroke();
+  }
+
+  // 3b. Return Heart focus warm-jade ripple & incense wisps
+  if (props.isReturnFocus && !props.isTribulation) {
+    const focusAlpha = reducedMotion ? 0.42 : 0.3 + 0.18 * Math.sin(timeSec * 4.5);
+    ctx.strokeStyle = `rgba(123, 214, 192, ${focusAlpha.toFixed(2)})`;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(20, 25 + bobY, 14.5, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  if (props.isIncenseActive && !props.isTribulation) {
+    const rise = reducedMotion ? 0 : Math.floor(timeSec * 4) % 5;
+    ctx.fillStyle = "rgba(235, 202, 110, 0.72)";
+    ctx.fillRect(6, 26 - rise, 1.5, 1.5);
+    ctx.fillStyle = "rgba(130, 224, 194, 0.62)";
+    ctx.fillRect(7, 22 - ((rise + 2) % 5), 1.5, 1.5);
   }
 
   // 4. Woven meditation cushion (蒲团) anchored near bottom
@@ -171,8 +191,15 @@ function drawInkCultivator(
     const swordLift = reducedMotion ? 0 : Math.round(Math.sin(timeSec * 6.4) * 1.6);
     const sx = 33;
     const sy = baseY + 4 + swordLift;
-    // Faint sword-qi trail beneath hilt
-    ctx.fillStyle = `rgba(100, 194, 166, ${reducedMotion ? 0.25 : 0.35})`;
+    // Faint sword-qi trail beneath hilt (brighter jade-cyan glint when Gale Sword intent is active)
+    if (props.isSwordIntent) {
+      ctx.fillStyle = "rgba(138, 244, 214, 0.72)";
+      ctx.fillRect(sx - 2, sy + 2, 1, 6);
+      ctx.fillRect(sx + 3, sy + 1, 1, 7);
+    }
+    ctx.fillStyle = props.isSwordIntent
+      ? "rgba(138, 244, 214, 0.62)"
+      : `rgba(100, 194, 166, ${reducedMotion ? 0.25 : 0.35})`;
     ctx.fillRect(sx, sy + 11, 2, 4);
     ctx.fillStyle = "rgba(100, 194, 166, 0.16)";
     ctx.fillRect(sx, sy + 15, 2, 3);

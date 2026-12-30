@@ -121,6 +121,12 @@ export function CavePanel() {
     return { ok: true as const };
   }, []);
 
+  const handleOpenReleaseUrl = useCallback(async (url: string) => {
+    const client = bridgeRef.current;
+    if (client === null) return false;
+    return client.openReleaseUrl(url);
+  }, []);
+
   const handleResetSaveData = useCallback(async () => {
     await bridgeRef.current?.sendCommand({ type: "RESET_SAVE_DATA" });
   }, []);
@@ -273,7 +279,7 @@ export function CavePanel() {
               onEngineAction={handleEngineAction}
             />
           ) : activeTab === "merit" ? (
-            <MeritTab game={snapshot.game} theme={theme} />
+            <MeritTab game={snapshot.game} theme={theme} onEngineAction={handleEngineAction} />
           ) : (
             <SettingsTab
               snapshot={snapshot}
@@ -285,6 +291,7 @@ export function CavePanel() {
               onToggleListenerPaused={handleToggleListenerPaused}
               onResetHudPosition={handleResetHudPosition}
               onImportSaveJson={handleImportSaveJson}
+              onOpenReleaseUrl={handleOpenReleaseUrl}
               onResetSaveData={handleResetSaveData}
             />
           )}

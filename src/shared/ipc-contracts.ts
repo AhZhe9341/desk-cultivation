@@ -6,6 +6,8 @@ export const EVENT_INPUT_PULSE_STATUS = "input-pulse://status" as const;
 export const EVENT_OVERLAY_VISIBILITY = "overlay://visibility" as const;
 export const EVENT_OVERLAY_PANEL_VISIBILITY = "overlay://panel-visibility" as const;
 export const EVENT_OVERLAY_CYCLE_DISGUISE = "overlay://cycle-disguise" as const;
+export const EVENT_OVERLAY_POSITION_CHANGED = "overlay://position-changed" as const;
+export const EVENT_OVERLAY_REQUEST_QUIT = "overlay://request-quit" as const;
 
 export const CMD_GET_LISTENER_STATUS = "get_listener_status" as const;
 export const CMD_SET_LISTENER_PAUSED = "set_listener_paused" as const;
@@ -15,6 +17,8 @@ export const CMD_SET_CLICK_THROUGH_LOCKED = "set_click_through_locked" as const;
 export const CMD_SET_AUTO_HIDE_FULLSCREEN = "set_auto_hide_fullscreen" as const;
 export const CMD_GET_OVERLAY_STATUS = "get_overlay_status" as const;
 export const CMD_RESET_HUD_POSITION = "reset_hud_position" as const;
+export const CMD_RESTORE_HUD_POSITION = "restore_hud_position" as const;
+export const CMD_OPEN_RELEASE_URL = "open_release_url" as const;
 export const CMD_UPDATE_BOSS_SHORTCUT = "update_boss_shortcut" as const;
 export const CMD_TOGGLE_CAVE_PANEL = "toggle_cave_panel" as const;
 export const CMD_QUIT_APP = "quit_app" as const;
@@ -36,6 +40,11 @@ export interface LogicalRect {
   readonly y: number;
   readonly width: number;
   readonly height: number;
+}
+
+export interface HudPosition {
+  readonly x: number;
+  readonly y: number;
 }
 
 export interface PanelVisibility {
@@ -129,4 +138,26 @@ export function parsePanelVisibility(raw: unknown): PanelVisibility | null {
     return null;
   }
   return { visible: raw.visible };
+}
+
+/** Validate an untrusted IPC `HudPosition | null` payload emitted after drag settle or reset. */
+export function parseHudPositionPayload(
+  raw: unknown,
+): { readonly valid: true; readonly position: HudPosition | null } | { readonly valid: false } {
+  if (raw === null) {
+    return { valid: true, position: null };
+  }
+  if (!isRecord(raw)) {
+    return { valid: false };
+  }
+  const { x, y } = raw;
+  if (
+    typeof x !== "number" ||
+    !Number.isSafeInteger(x) ||
+    typeof y !== "number" ||
+    !Number.isSafeInteger(y)
+  ) {
+    return { valid: false };
+  }
+  return { valid: true, position: { x, y } };
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createInitialState } from "../../src/core";
 import {
   computeDisguiseMetrics,
+  formatActiveBuffBadge,
   formatCompactQi,
   formatCountdownSec,
   formatHudSubline,
@@ -35,6 +36,21 @@ describe("HUD compact formatting and disguise metrics", () => {
     expect(formatHudSubline({ ...base, injuryRemainingSec: 95 })).toBe("轻伤吐纳 · 1:35");
     expect(formatHudSubline({ ...base, qi: 2500 })).toBe("气海已满 · 点击小人再渡劫");
     expect(formatHudSubline({ ...base, stageIndex: 16, qi: 180_000 })).toBe("180k / 320k");
+
+    expect(formatActiveBuffBadge(base)).toBeNull();
+    expect(formatActiveBuffBadge({ ...base, incenseRemainingSec: 120 })?.label).toBe("聚香");
+    expect(
+      formatActiveBuffBadge({ ...base, incenseRemainingSec: 120, returnFocusRemainingSec: 10 })
+        ?.label,
+    ).toBe("归心");
+    expect(
+      formatActiveBuffBadge({
+        ...base,
+        incenseRemainingSec: 120,
+        returnFocusRemainingSec: 10,
+        swordIntentRemainingSec: 4,
+      })?.label,
+    ).toBe("剑意");
   });
 
   it("produces bounded monitor/IDE/terminal disguise metrics with 16 sparkline samples", () => {

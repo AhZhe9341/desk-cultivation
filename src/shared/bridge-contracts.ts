@@ -1,5 +1,6 @@
-import { DAO_TALENT_IDS } from "../core/constants";
+import { ACHIEVEMENT_IDS, DAO_TALENT_IDS, SHOP_ITEM_IDS } from "../core/constants";
 import type {
+  AchievementId,
   ArtifactId,
   ArtifactSlot,
   DaoTalentId,
@@ -7,8 +8,9 @@ import type {
   EngineAction,
   EngineError,
   GameState,
+  ShopItemId,
 } from "../core/types";
-import type { ListenerStatus } from "./ipc-contracts";
+import type { HudPosition, ListenerStatus } from "./ipc-contracts";
 
 export const WINDOW_FLOAT_HUD = "float-hud" as const;
 export const WINDOW_CAVE_PANEL = "cave-panel" as const;
@@ -29,6 +31,7 @@ export interface HudPreferences {
   readonly isClickThroughLocked: boolean;
   readonly autoHideFullscreen: boolean;
   readonly bossShortcut: string;
+  readonly hudPosition: HudPosition | null;
 }
 
 /** Read-only projection pushed from `float-hud` (SSOT) to `cave-panel`. */
@@ -61,6 +64,8 @@ export interface PanelCommandAck {
 
 const VALID_SLOTS: ReadonlySet<string> = new Set<string>(["sword", "jade", "pendant"]);
 const VALID_TALENTS: ReadonlySet<string> = new Set<string>(DAO_TALENT_IDS);
+const VALID_SHOP_ITEMS: ReadonlySet<string> = new Set<string>(SHOP_ITEM_IDS);
+const VALID_ACHIEVEMENTS: ReadonlySet<string> = new Set<string>(ACHIEVEMENT_IDS);
 const VALID_CHOICES: ReadonlySet<string> = new Set<string>(["primary", "secondary"]);
 const VALID_DISGUISE_SKINS: ReadonlySet<string> = new Set<string>(["monitor", "ide", "terminal"]);
 
@@ -107,7 +112,29 @@ function parseEngineAction(raw: unknown): EngineAction | null {
       return null;
     case "REROLL_SUBSTATS":
       if (typeof raw.artifactId === "string" && raw.artifactId.length > 0) {
-        return { type: "REROLL_SUBSTATS", artifactId: raw.artifactId as ArtifactId };
+        if (raw.lockedIndex === undefined) {
+          return { type: "REROLL_SUBSTATS", artifactId: raw.artifactId as ArtifactId };
+        }
+        if (raw.lockedIndex === 0 || raw.lockedIndex === 1) {
+          return {
+            type: "REROLL_SUBSTATS",
+            artifactId: raw.artifactId as ArtifactId,
+            lockedIndex: raw.lockedIndex,
+          };
+        }
+      }
+      return null;
+    case "BUY_SHOP_ITEM":
+      if (typeof raw.itemId === "string" && VALID_SHOP_ITEMS.has(raw.itemId)) {
+        return { type: "BUY_SHOP_ITEM", itemId: raw.itemId as ShopItemId };
+      }
+      return null;
+    case "SELECT_MERIT_SEAL":
+      if (raw.sealId === null) {
+        return { type: "SELECT_MERIT_SEAL", sealId: null };
+      }
+      if (typeof raw.sealId === "string" && VALID_ACHIEVEMENTS.has(raw.sealId)) {
+        return { type: "SELECT_MERIT_SEAL", sealId: raw.sealId as AchievementId };
       }
       return null;
     case "EQUIP_ARTIFACT":
@@ -144,6 +171,7 @@ export function parseHudPreferencesPatch(raw: unknown): Partial<HudPreferences> 
     isClickThroughLocked?: boolean;
     autoHideFullscreen?: boolean;
     bossShortcut?: string;
+    hudPosition?: HudPosition | null;
   } = {};
 
   if (raw.isMuted !== undefined) {
@@ -183,6 +211,21 @@ export function parseHudPreferencesPatch(raw: unknown): Partial<HudPreferences> 
   if (raw.bossShortcut !== undefined) {
     if (typeof raw.bossShortcut !== "string") return null;
     patch.bossShortcut = raw.bossShortcut;
+  }
+  if (raw.hudPosition !== undefined) {
+    if (raw.hudPosition === null) {
+      patch.hudPosition = null;
+    } else if (
+      isRecord(raw.hudPosition) &&
+      typeof raw.hudPosition.x === "number" &&
+      Number.isSafeInteger(raw.hudPosition.x) &&
+      typeof raw.hudPosition.y === "number" &&
+      Number.isSafeInteger(raw.hudPosition.y)
+    ) {
+      patch.hudPosition = { x: raw.hudPosition.x, y: raw.hudPosition.y };
+    } else {
+      return null;
+    }
   }
 
   return patch;

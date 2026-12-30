@@ -7,6 +7,7 @@ import {
   SHIELD_ACTIVE_SEC,
   TRIBULATION_DURATION_SEC,
   TRIBULATION_QI_BUFFER_RATIO,
+  WARD_TALISMAN_BARRIER_BONUS,
 } from "./constants";
 import type { EngineEvent, EngineResult, GameState, RealmStage, StepOutput } from "./types";
 
@@ -40,11 +41,14 @@ export function startTribulation(state: GameState, overflowQi: number): StepOutp
   const bufferCap = stage.qiRequired * TRIBULATION_QI_BUFFER_RATIO;
   const bufferedQi = Math.min(bufferCap, Math.max(0, overflowQi));
   const totalDamage = stage.totalDamage * computeRetryDamageMultiplier(state.tribulationRetryCount);
-  const startingBarrier = stage.baseBarrier * mods.barrierMultiplier;
+  const useTalisman = state.wardTalismans > 0;
+  const talismanMult = useTalisman ? 1 + WARD_TALISMAN_BARRIER_BONUS : 1;
+  const startingBarrier = stage.baseBarrier * mods.barrierMultiplier * talismanMult;
 
   const nextState: GameState = {
     ...state,
     qi: stage.qiRequired,
+    wardTalismans: useTalisman ? state.wardTalismans - 1 : state.wardTalismans,
     shieldActiveSec: 0,
     tribulation: {
       stageId: stage.id,

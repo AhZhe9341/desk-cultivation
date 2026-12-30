@@ -18,6 +18,8 @@ import {
 import type { LogicalRect, PanelVisibility } from "../shared/ipc-contracts";
 import {
   CMD_GET_LISTENER_STATUS,
+  CMD_QUIT_APP,
+  CMD_RESTORE_HUD_POSITION,
   CMD_SET_AUTO_HIDE_FULLSCREEN,
   CMD_SET_CLICK_THROUGH_LOCKED,
   CMD_SET_HUD_HITBOXES,
@@ -27,7 +29,10 @@ import {
   EVENT_INPUT_PULSE_STATUS,
   EVENT_OVERLAY_CYCLE_DISGUISE,
   EVENT_OVERLAY_PANEL_VISIBILITY,
+  EVENT_OVERLAY_POSITION_CHANGED,
+  EVENT_OVERLAY_REQUEST_QUIT,
   EVENT_OVERLAY_VISIBILITY,
+  parseHudPositionPayload,
   parseListenerStatus,
   parseOverlayVisibility,
   parsePanelVisibility,
@@ -174,6 +179,11 @@ export function createHudHost(callbacks: HudRuntimeCallbacks): HudHostHandle {
     await syncNativePreferences(null, initialSnap.preferences);
 
     if (tauri) {
+      if (initialSnap.preferences.hudPosition !== null) {
+        const { x, y } = initialSnap.preferences.hudPosition;
+        await invoke(CMD_RESTORE_HUD_POSITION, { x, y }).catch(() => undefined);
+      }
+
       void invoke<unknown>(CMD_GET_LISTENER_STATUS)
         .then((raw) => {
           const parsed = parseListenerStatus(raw);
@@ -213,6 +223,33 @@ export function createHudHost(callbacks: HudRuntimeCallbacks): HudHostHandle {
         });
       });
       cleanups.push(unlistenCycleDisguise);
+
+      const unlistenPosition = await listen<unknown>(EVENT_OVERLAY_POSITION_CHANGED, (ev) => {
+        const parsed = parseHudPositionPayload(ev.payload);
+        if (!parsed.valid) return;
+        const current = runtime.getSnapshot().preferences.hudPosition;
+        const unchanged =
+          (current === null && parsed.position === null) ||
+          (current !== null &&
+            parsed.position !== null &&
+            current.x === parsed.position.x &&
+            current.y === parsed.position.y);
+        if (unchanged) return;
+        reqSeq += 1;
+        void processPanelCommand({
+          requestId: `hud-pos-${reqSeq}`,
+          command: { type: "UPDATE_PREFERENCES", patch: { hudPosition: parsed.position } },
+        });
+      });
+      cleanups.push(unlistenPosition);
+
+      const unlistenQuit = await listen<unknown>(EVENT_OVERLAY_REQUEST_QUIT, () => {
+        void (async () => {
+          await runtime.flushSave();
+          await invoke(CMD_QUIT_APP).catch(() => undefined);
+        })();
+      });
+      cleanups.push(unlistenQuit);
 
       const unlistenCmd = await listen<unknown>(EVENT_PANEL_COMMAND, (ev) => {
         const parsed = parsePanelCommandEnvelope(ev.payload);

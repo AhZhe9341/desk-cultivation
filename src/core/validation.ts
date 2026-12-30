@@ -1,16 +1,20 @@
 import {
+  ACHIEVEMENT_IDS,
   ARTIFACTS_BY_ID,
   CURRENT_SAVE_SCHEMA_VERSION,
   ENCOUNTER_MIN_INTERVAL_SEC,
   MAX_DAO_TALENT_RANK,
   MAX_IMPORT_SAVE_BYTES,
+  MAX_INCENSE_DURATION_SEC,
   MAX_MERIT_HISTORY_DAYS,
   MAX_PULSE_COUNT_PER_BATCH,
+  MAX_WARD_TALISMANS,
   REALM_STAGES,
   SUBSTAT_KINDS,
 } from "./constants";
 import { createDefaultTalents, getEarnedTalentPoints, getSpentTalentPoints } from "./talents";
 import type {
+  AchievementId,
   ActiveEncounter,
   ActiveOrb,
   ArtifactId,
@@ -37,6 +41,7 @@ import type {
 const DATE_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const HEX_8_PATTERN = /^[0-9a-f]{8}$/;
 const SUBSTAT_KIND_SET: ReadonlySet<string> = new Set<string>(SUBSTAT_KINDS);
+const ACHIEVEMENT_ID_SET: ReadonlySet<string> = new Set<string>(ACHIEVEMENT_IDS);
 const ENCOUNTER_KIND_SET: ReadonlySet<string> = new Set<string>([
   "spirit_vein",
   "heart_trial",
@@ -429,6 +434,22 @@ function validateTalents(raw: unknown, reincarnationCycle: number): DaoTalentLev
   return parsed;
 }
 
+function validateUnlockedAchievements(raw: unknown): readonly AchievementId[] | null {
+  if (!Array.isArray(raw) || raw.length > ACHIEVEMENT_IDS.length) {
+    return null;
+  }
+  const seen = new Set<string>();
+  const result: AchievementId[] = [];
+  for (const item of raw) {
+    if (typeof item !== "string" || !ACHIEVEMENT_ID_SET.has(item) || seen.has(item)) {
+      return null;
+    }
+    seen.add(item);
+    result.push(item as AchievementId);
+  }
+  return result;
+}
+
 function validateDailyMerit(raw: unknown): DailyMerit | null {
   if (!isRecord(raw)) {
     return null;
@@ -721,12 +742,67 @@ function validateGameState(raw: unknown): ValidatedStateOutcome | null {
     };
   }
 
+  // Optional v0.3.0 fields: validate strictly if present, backfill cleanly for v0.1.x / v0.2.0.
+  let wardTalismans = 0;
+  if (raw.wardTalismans !== undefined) {
+    if (!isSafeNonNegativeInt(raw.wardTalismans) || raw.wardTalismans > MAX_WARD_TALISMANS) {
+      return null;
+    }
+    wardTalismans = raw.wardTalismans;
+    checksumPayload.wardTalismans = wardTalismans;
+  } else {
+    migratedFromLegacy = true;
+  }
+
+  let incenseRemainingSec = 0;
+  if (raw.incenseRemainingSec !== undefined) {
+    if (
+      !isFiniteNonNegative(raw.incenseRemainingSec) ||
+      raw.incenseRemainingSec > MAX_INCENSE_DURATION_SEC
+    ) {
+      return null;
+    }
+    incenseRemainingSec = raw.incenseRemainingSec;
+    checksumPayload.incenseRemainingSec = incenseRemainingSec;
+  } else {
+    migratedFromLegacy = true;
+  }
+
+  let unlockedAchievements: readonly AchievementId[] = [];
+  if (raw.unlockedAchievements !== undefined) {
+    const parsedAch = validateUnlockedAchievements(raw.unlockedAchievements);
+    if (parsedAch === null) return null;
+    unlockedAchievements = parsedAch;
+    checksumPayload.unlockedAchievements = unlockedAchievements;
+  } else {
+    migratedFromLegacy = true;
+  }
+
+  let selectedSealId: AchievementId | null = null;
+  if (raw.selectedSealId !== undefined) {
+    if (raw.selectedSealId !== null) {
+      if (
+        typeof raw.selectedSealId !== "string" ||
+        !ACHIEVEMENT_ID_SET.has(raw.selectedSealId) ||
+        !unlockedAchievements.includes(raw.selectedSealId as AchievementId)
+      ) {
+        return null;
+      }
+      selectedSealId = raw.selectedSealId as AchievementId;
+    }
+    checksumPayload.selectedSealId = selectedSealId;
+  } else {
+    migratedFromLegacy = true;
+  }
+
   const state: GameState = {
     stageIndex,
     isAscensionReady,
     qi,
     spiritStones,
     reforgeStones,
+    wardTalismans,
+    incenseRemainingSec,
     reincarnationCycle,
     lastBatchId,
     lastTickMs,
@@ -753,6 +829,8 @@ function validateGameState(raw: unknown): ValidatedStateOutcome | null {
     activeOrb,
     activeEncounter,
     talents,
+    unlockedAchievements,
+    selectedSealId,
     dailyMerit,
     meritHistory,
     lifetimeStats,

@@ -4,7 +4,7 @@ import { getCurrentStage } from "../core/tribulation";
 import type { AppSnapshot } from "../shared/bridge-contracts";
 import type { ListenerStatus, LogicalRect } from "../shared/ipc-contracts";
 import { DisguiseSkin } from "./DisguiseSkin";
-import { formatHudSubline, formatShortRealm } from "./format";
+import { formatActiveBuffBadge, formatHudSubline, formatShortRealm } from "./format";
 import { CaveIcon, ClickThroughIcon, DisguiseIcon, SoundIcon } from "./HudIcons";
 import { DISGUISE_SKINS } from "./preferences";
 import type { TargetFps } from "./runtime";
@@ -115,6 +115,7 @@ export function FloatBar(props: FloatBarProps) {
 
   const stage = getCurrentStage(game);
   const realmShort = formatShortRealm(stage.name, game.isAscensionReady);
+  const buffBadge = formatActiveBuffBadge(game);
   const subline = props.showFirstLaunchHint
     ? "敲字即纳气 · 悬停打开洞府"
     : formatHudSubline(game, hovered);
@@ -158,7 +159,9 @@ export function FloatBar(props: FloatBarProps) {
         : "点击开启法宝盾（减免劫雷伤害）"
       : canRetry
         ? "点击重新渡劫"
-        : `${stage.name} · 拖拽可移动`;
+        : game.wardTalismans > 0
+          ? `${stage.name} · 护劫灵符 ×${game.wardTalismans} 就绪 · 拖拽可移动`
+          : `${stage.name} · 拖拽可移动`;
 
   const microBtnStyle = (active: boolean): CSSProperties => ({
     width: "22px",
@@ -236,6 +239,9 @@ export function FloatBar(props: FloatBarProps) {
               isTribulation={game.tribulation !== null}
               isShieldActive={game.shieldActiveSec > 0}
               isAscensionReady={game.isAscensionReady}
+              isSwordIntent={game.swordIntentRemainingSec > 0}
+              isReturnFocus={game.returnFocusRemainingSec > 0}
+              isIncenseActive={game.incenseRemainingSec > 0}
               targetFps={props.targetFps}
               fxSignal={props.fxSignal}
               interactiveTitle={spriteTitle}
@@ -345,6 +351,26 @@ export function FloatBar(props: FloatBarProps) {
                   >
                     ✦奇遇
                   </button>
+                ) : !hovered && buffBadge !== null ? (
+                  <span
+                    data-tauri-drag-region
+                    title={buffBadge.title}
+                    style={{
+                      borderRadius: "999px",
+                      padding: "0 5px",
+                      fontSize: "9.5px",
+                      fontWeight: 600,
+                      lineHeight: "15px",
+                      background:
+                        buffBadge.tone === "incense"
+                          ? "rgba(229, 193, 101, 0.22)"
+                          : "rgba(100, 194, 166, 0.22)",
+                      color: buffBadge.tone === "incense" ? "#f1d48a" : "#9ef0d6",
+                      flexShrink: 0,
+                    }}
+                  >
+                    {buffBadge.label}
+                  </span>
                 ) : null}
               </div>
 

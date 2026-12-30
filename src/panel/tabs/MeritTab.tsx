@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { GameState } from "../../core/types";
+import type { EngineAction, GameState } from "../../core/types";
 import type { MeritExportMethod } from "../../share";
 import {
   buildMeritCardInputFromState,
@@ -8,10 +8,12 @@ import {
   renderMeritCardPreviewUrl,
 } from "../../share";
 import type { PanelTheme } from "../theme";
+import { buildAchievementsViewModel } from "../view-model";
 
 export interface MeritTabProps {
   readonly game: GameState;
   readonly theme: PanelTheme;
+  readonly onEngineAction: (action: EngineAction) => void;
 }
 
 const NOTICE_AUTO_CLEAR_MS = 3500;
@@ -20,6 +22,7 @@ export function MeritTab(props: MeritTabProps) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [zoomOpen, setZoomOpen] = useState(false);
+  const [sealsOpen, setSealsOpen] = useState(false);
   const closePreviewRef = useRef<HTMLButtonElement | null>(null);
   const zoomTriggerRef = useRef<HTMLButtonElement | null>(null);
   const zoomDialogRef = useRef<HTMLDivElement | null>(null);
@@ -29,6 +32,7 @@ export function MeritTab(props: MeritTabProps) {
     () => buildMeritCardModel(buildMeritCardInputFromState(props.game)),
     [props.game],
   );
+  const achievementsVm = useMemo(() => buildAchievementsViewModel(props.game), [props.game]);
 
   const previewUrl = useMemo(() => {
     const rendered = renderMeritCardPreviewUrl(model);
@@ -228,6 +232,110 @@ export function MeritTab(props: MeritTabProps) {
           <span>图鉴 {model.lifetimeSummary.collectionLabel}</span>
           <span>飞升 {model.lifetimeSummary.fastestAscensionLabel}</span>
         </div>
+      </div>
+
+      <div
+        style={{
+          padding: "5px 8px",
+          borderRadius: "6px",
+          background: props.theme.surface,
+          border: `1px solid ${props.theme.border}`,
+          display: "flex",
+          flexDirection: "column",
+          gap: "5px",
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            fontSize: "10.5px",
+          }}
+        >
+          <span>
+            成就印章 ({achievementsVm.unlockedCount}/{achievementsVm.totalCount}) · 当前：
+            <strong style={{ color: props.theme.accent }}>{model.sealText}</strong>
+          </span>
+          <button
+            type="button"
+            className="dc-btn"
+            aria-expanded={sealsOpen}
+            onClick={() => setSealsOpen((v) => !v)}
+            style={{
+              border: `1px solid ${props.theme.border}`,
+              borderRadius: "4px",
+              background: props.theme.surfaceAlt,
+              color: props.theme.text,
+              fontSize: "10px",
+              padding: "1px 6px",
+              cursor: "pointer",
+            }}
+          >
+            {sealsOpen ? "收起" : "选印章"}
+          </button>
+        </div>
+
+        {sealsOpen ? (
+          <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "4px" }}>
+              <button
+                type="button"
+                className="dc-btn"
+                aria-pressed={achievementsVm.selectedSealId === null}
+                onClick={() => props.onEngineAction({ type: "SELECT_MERIT_SEAL", sealId: null })}
+                style={{
+                  border: `1px solid ${
+                    achievementsVm.selectedSealId === null ? props.theme.accent : props.theme.border
+                  }`,
+                  borderRadius: "4px",
+                  background:
+                    achievementsVm.selectedSealId === null
+                      ? props.theme.accentBg
+                      : props.theme.surfaceAlt,
+                  color:
+                    achievementsVm.selectedSealId === null
+                      ? props.theme.accent
+                      : props.theme.textMuted,
+                  fontSize: "10px",
+                  padding: "1px 6px",
+                  cursor: "pointer",
+                }}
+              >
+                自动印章
+              </button>
+              {achievementsVm.items.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className="dc-btn"
+                  disabled={!item.unlocked}
+                  aria-pressed={item.selected}
+                  title={`${item.name}：${item.condition}`}
+                  onClick={() =>
+                    props.onEngineAction({ type: "SELECT_MERIT_SEAL", sealId: item.id })
+                  }
+                  style={{
+                    border: `1px solid ${item.selected ? props.theme.accent : props.theme.border}`,
+                    borderRadius: "4px",
+                    background: item.selected ? props.theme.accentBg : props.theme.surfaceAlt,
+                    color: item.selected
+                      ? props.theme.accent
+                      : item.unlocked
+                        ? props.theme.text
+                        : props.theme.textMuted,
+                    fontSize: "10px",
+                    padding: "1px 6px",
+                    cursor: item.unlocked ? "pointer" : "not-allowed",
+                    opacity: item.unlocked ? 1 : 0.48,
+                  }}
+                >
+                  {item.unlocked ? item.sealText : `${item.name}(锁)`}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
       </div>
 
       <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>

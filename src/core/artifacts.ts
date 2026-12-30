@@ -6,7 +6,9 @@ import {
   BASE_KEY_CAP_PER_SEC,
   BASE_MEDITATION_THRESHOLD_SEC,
   FORMLESS_SWORD_KEY_CAP_PER_SEC,
+  INCENSE_GLOBAL_QI_BONUS,
   LEGENDARY_MIN_SUBSTAT_TIER,
+  LOCKED_REROLL_SPIRIT_STONE_COST,
   MAX_OFFLINE_SEC,
   MAX_SHIELD_DAMAGE_REDUCTION,
   MIN_MEDITATION_THRESHOLD_SEC,
@@ -32,6 +34,7 @@ import type {
   ActiveOrb,
   ArtifactId,
   ArtifactResonance,
+  ArtifactResonanceDefinition,
   ArtifactSlot,
   ArtifactSubstat,
   EngineEvent,
@@ -129,6 +132,33 @@ export interface ReforgePityStatus {
   readonly step: number;
   readonly nextGuaranteed: boolean;
 }
+
+export const ARTIFACT_RESONANCE_DEFINITIONS: readonly ArtifactResonanceDefinition[] = [
+  {
+    id: "immortal_triad",
+    name: "三才仙鸣",
+    condition: "三槽同时装备仙品法宝",
+    summary: "护体罡气 +12% · 破境额外 +1 重铸石 · 灵珠与奇遇灵石 +30%",
+  },
+  {
+    id: "profound_harmony",
+    name: "玄仙同辉",
+    condition: "装备至少 2 件玄品/仙品法宝",
+    summary: "护体罡气 +6% · 灵珠与奇遇灵石 +15%",
+  },
+  {
+    id: "storm_ward",
+    name: "雷霆镇岳",
+    condition: "惊鸿断键 / 断劫青锋 + 避雷玄玉",
+    summary: "渡劫击键罡气 +20% · 法宝盾减伤 +5%",
+  },
+  {
+    id: "stillness_furnace",
+    name: "静极生丹",
+    condition: "龟息青玉 / 归心静玉 + 控火赤佩 / 灵枢玉佩",
+    summary: "闭关触发 -10 秒 · 灵珠与奇遇灵石 +25%",
+  },
+];
 
 /** Evaluate active set/rarity resonances for the currently equipped 3 artifacts. */
 export function computeArtifactResonances(
@@ -264,9 +294,11 @@ export function computeArtifactModifiers(
     (hasTaixuSeal ? TAIXU_IDLE_BONUS : 0) +
     subs.idleQiPct;
 
+  const incenseMultiplier = state.incenseRemainingSec > 0 ? 1 + INCENSE_GLOBAL_QI_BONUS : 1;
   const globalQiMultiplier =
     (1 + (hasHeavenlyMerit ? HEAVENLY_MERIT_GLOBAL_QI_BONUS : 0)) *
-    (1 + state.reincarnationCycle * REINCARNATION_QI_BONUS_PER_CYCLE + talents.globalQiBonus);
+    (1 + state.reincarnationCycle * REINCARNATION_QI_BONUS_PER_CYCLE + talents.globalQiBonus) *
+    incenseMultiplier;
 
   const barrierMultiplier =
     1 +
@@ -707,6 +739,7 @@ export function equipArtifact(
 export function rerollArtifactSubstats(
   state: GameState,
   artifactId: ArtifactId,
+  lockedIndex?: 0 | 1,
 ): EngineResult<StepOutput> {
   const owned = state.ownedArtifacts[artifactId];
   const def = ARTIFACTS_BY_ID[artifactId];
@@ -720,7 +753,8 @@ export function rerollArtifactSubstats(
       },
     };
   }
-  if (SUBSTAT_COUNT_BY_RARITY[def.rarity] === 0) {
+  const substatCount = SUBSTAT_COUNT_BY_RARITY[def.rarity];
+  if (substatCount === 0) {
     return {
       ok: false,
       error: {
@@ -744,6 +778,72 @@ export function rerollArtifactSubstats(
   const pity = getReforgePityStatus(state);
   const nextPityRaw = pity.current + pity.step;
   const triggerPity = nextPityRaw >= pity.threshold;
+
+  if (lockedIndex !== undefined) {
+    const kept = owned.substats[lockedIndex];
+    if (substatCount < 2 || kept === undefined) {
+      return {
+        ok: false,
+        error: {
+          code: "INVALID_ACTION",
+          message: "锁定副词条仅适用于拥有 2 条副词条的玄品或仙品法宝。",
+          details: { artifactId, lockedIndex },
+        },
+      };
+    }
+    if (state.spiritStones < LOCKED_REROLL_SPIRIT_STONE_COST) {
+      return {
+        ok: false,
+        error: {
+          code: "INSUFFICIENT_STONES",
+          message: `锁定洗练需额外消耗 ${LOCKED_REROLL_SPIRIT_STONE_COST} 灵石。`,
+          details: {
+            requiredSpiritStones: LOCKED_REROLL_SPIRIT_STONE_COST,
+            ownedSpiritStones: state.spiritStones,
+          },
+        },
+      };
+    }
+
+    const candidates = SUBSTAT_KINDS.filter((kind) => kind !== kept.kind);
+    const minTier = def.rarity === "legendary" ? LEGENDARY_MIN_SUBSTAT_TIER : 0;
+    const kindRoll = randomInt(state.rngState, 0, candidates.length - 1);
+    let cursor = kindRoll.nextState;
+    const picked = candidates[kindRoll.value] ?? candidates[0] ?? "keyQiPct";
+    let tier: number;
+    if (triggerPity) {
+      tier = 2;
+    } else {
+      const tierRoll = randomInt(cursor, minTier, 2);
+      cursor = tierRoll.nextState;
+      tier = tierRoll.value;
+    }
+    const replacement: ArtifactSubstat = {
+      kind: picked,
+      value: SUBSTAT_POOL[picked][tier] ?? SUBSTAT_POOL[picked][2],
+    };
+    const nextSubstats: readonly ArtifactSubstat[] =
+      lockedIndex === 0 ? [kept, replacement] : [replacement, kept];
+
+    return {
+      ok: true,
+      value: {
+        state: {
+          ...state,
+          rngState: cursor,
+          spiritStones: state.spiritStones - LOCKED_REROLL_SPIRIT_STONE_COST,
+          reforgeStones: state.reforgeStones - REROLL_STONE_COST,
+          reforgePityCount: triggerPity ? 0 : nextPityRaw,
+          ownedArtifacts: {
+            ...state.ownedArtifacts,
+            [artifactId]: { ...owned, substats: nextSubstats },
+          },
+        },
+        events: [],
+      },
+    };
+  }
+
   const rolled = rollSubstatsForRarity(state.rngState, def.rarity, triggerPity);
 
   return {
